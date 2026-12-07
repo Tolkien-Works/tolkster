@@ -245,7 +245,8 @@ fn a_story_with_several_repos_is_asked_which_in_place_of_no_repo() {
     let (_, records, world) = fakes();
     let notice = |id: &str, identifier: &str, issue_id: &str| {
         let posted = Order::PostNotice { session_id: Some("s1".into()), thread: false, notice: Notice::NoRepo, blockers: Vec::new(), pr: None, rounds: None, through: None };
-        Command { kind: Kind::PostNotice, issue_id: issue_id.into(), identifier: identifier.into(), ..super::order(id, posted) }
+        let issue = if identifier.starts_with("sc-") { crate::plain::TrackedId::story(issue_id.parse().unwrap()) } else { crate::plain::TrackedId::linear(&issue_id.into()) };
+        Command { kind: Kind::PostNotice, issue, issue_id: issue_id.into(), identifier: identifier.into(), ..super::order(id, posted) }
     };
     let story = |values: &[&str]| Issue { id: "42".into(), identifier: "sc-42".into(), place: crate::config::repo_map::Place { values: values.iter().map(|v| v.to_string()).collect(), ..Default::default() }, ..issue() };
     let on = |issue: Issue| fake::Linear::with(vec![Session { issue: Some(issue), ..session(Vec::new()) }]);

@@ -146,7 +146,7 @@ pub fn story_session(agent: &Agent, session_id: &str, owner: &str) -> Result<Ses
 // which Tolkster's record of the delegation is read from its state.
 pub fn trusted_session(agent: &Agent, token: &str, session_id: &str, owner: &str) -> Result<Session, Error> {
     // A worker on a story names the story's session (live::worker_tracker).
-    if worker_tracker() == Tracker::Shortcut {
+    if worker_tracker()? == Tracker::Shortcut {
         return story_session(agent, session_id, owner);
     }
     let mut session = sessions::read(agent, token, None, session_id, Read::Owner)?;

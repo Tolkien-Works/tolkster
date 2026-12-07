@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::plain::Tracker;
 use crate::exec::run_command;
 use crate::plain::WorktreeId;
 use crate::ports::fake::{self, FakeReader};
@@ -13,7 +14,7 @@ fn launch() -> Launch {
 }
 
 fn worker(how: How) -> Worker {
-    Worker { session_id: "s1".into(), identifier: "TW-1".into(), repo: Some("tolkster".into()), launch: Some(launch()), build: None, trace: false, timing: true, how }
+    Worker { session_id: "s1".into(), identifier: "TW-1".into(), tracker: Tracker::Linear, repo: Some("tolkster".into()), launch: Some(launch()), build: None, trace: false, timing: true, how }
 }
 
 fn start(plan_first: bool, orchestrate: bool) -> How {
@@ -34,23 +35,33 @@ fn the_launch_line_is_plain_and_read_back_as_it_was_written() {
     let built = Worker { build: Sha::parse(&"a1".repeat(20)), ..worker(How::Continue(Resume::Message)) };
     for worker in [built, worker(start(false, true)), worker(then), worker(How::Continue(Resume::ChildrenEnd)), unrecorded, worker(How::Round { number: 7, round: Round::Review { last: true } }), worker(How::Round { number: 7, round: Round::Rebase })] {
         let line = worker.command().unwrap();
-        assert!(line.as_str().starts_with("tolkster worker s1 --issue TW-1") && !line.as_str().contains(['"', '\'']), "{line:?}");
+        assert!(line.as_str().starts_with("tolkster worker s1 --issue TW-1 --tracker linear") && !line.as_str().contains(['"', '\'']), "{line:?}");
         assert_eq!(parsed(&line).unwrap(), worker);
     }
     let line = worker(start(true, false)).command().unwrap();
-    assert_eq!(line.as_str(), "tolkster worker s1 --issue TW-1 --repo tolkster --model claude-sonnet-5-5 --effort high --review above --plan-first");
+    assert_eq!(line.as_str(), "tolkster worker s1 --issue TW-1 --tracker linear --repo tolkster --model claude-sonnet-5-5 --effort high --review above --plan-first");
     assert!(Worker { build: Sha::parse(&"a1".repeat(20)), ..worker(How::Continue(Resume::Message)) }.command().unwrap().as_str().ends_with(&format!("--build {} --continue --then message", "a1".repeat(20))));
+    // Its build reads alone, whatever else the line holds, so an older host levels first.
+    let sha = "a1".repeat(20);
+    let argv = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+    assert_eq!(build_of(&argv(&["s1", "--issue", "TW-1", "--a-later-option", "x", "--build", &sha])), Sha::parse(&sha));
+    assert_eq!(build_of(&argv(&["s1", &format!("--build={sha}")])), Sha::parse(&sha));
+    assert_eq!((build_of(&argv(&["s1", "--build", "main"])), build_of(&argv(&["s1", "--build"]))), (None, None));
     // A build that isn't a full commit is refused, not read.
-    assert!(Worker::parse(&crate::args::parse(&["s1".to_string(), "--issue".into(), "TW-1".into(), "--build".into(), "main".into(), "--continue".into(), "--then".into(), "message".into()], &OPTIONS, true).unwrap()).is_err());
+    assert!(Worker::parse(&crate::args::parse(&["s1".to_string(), "--issue".into(), "TW-1".into(), "--tracker".into(), "linear".into(), "--build".into(), "main".into(), "--continue".into(), "--then".into(), "message".into()], &OPTIONS, true).unwrap()).is_err());
     // A model that isn't a plain name, as a record could only have if tampered with, launches nothing.
     assert!(Worker { launch: Some(Launch { model: "opus --dangerously-skip-permissions".into(), ..launch() }), ..worker(start(false, false)) }.command().is_err());
     // A start needs what it renders the brief with, and one line asks for one thing.
     let refused = |words: &[&str]| Worker::parse(&crate::args::parse(&words.iter().map(|w| w.to_string()).collect::<Vec<_>>(), &OPTIONS, true).unwrap()).is_err();
-    assert!(refused(&["s1", "--issue", "TW-1", "--review", "above"]));
-    assert!(refused(&["s1", "--issue", "TW-1", "--continue"]));
-    assert!(refused(&["s1", "--issue", "TW-1", "--continue", "--then", "message", "--round", "review", "--pr", "7"]));
-    assert!(refused(&["s1", "--issue", "TW-1", "--model", "opus", "--continue", "--then", "message"]));
+    assert!(refused(&["s1", "--issue", "TW-1", "--tracker", "linear", "--review", "above"]));
+    assert!(refused(&["s1", "--issue", "TW-1", "--tracker", "linear", "--continue"]));
+    assert!(refused(&["s1", "--issue", "TW-1", "--tracker", "linear", "--continue", "--then", "message", "--round", "review", "--pr", "7"]));
+    assert!(refused(&["s1", "--issue", "TW-1", "--tracker", "linear", "--model", "opus", "--continue", "--then", "message"]));
     assert!(refused(&["s1", "--repo", "tolkster", "--continue", "--then", "message"]));
+    // What `listen` launches carries its tracker: none, or a key in its place, is refused.
+    assert!(refused(&["s1", "--issue", "sc-1", "--continue", "--then", "message"]));
+    assert!(refused(&["s1", "--issue", "sc-1", "--tracker", "sc-1", "--continue", "--then", "message"]));
+    assert_eq!(parsed(&Worker { identifier: "sc-1".into(), tracker: Tracker::Shortcut, ..worker(How::Continue(Resume::Message)) }.command().unwrap()).unwrap().tracker, Tracker::Shortcut);
     // A repo's name the shell would split, or read as more, never reaches the line: a start
     // isn't launched, and a resume goes without its hook. A split value is refused, never
     // half read.
@@ -59,8 +70,8 @@ fn the_launch_line_is_plain_and_read_back_as_it_was_written() {
         let resumed = Worker { repo: Some(odd.into()), ..worker(How::Continue(Resume::Message)) }.command().unwrap();
         assert!(!resumed.as_str().contains("--repo"), "{odd}");
     }
-    assert!(refused(&["s1", "--issue", "TW-1", "--repo", "Tolkster", "App", "--continue", "--then", "message"]));
-    assert!(refused(&["s1", "--issue", "TW-1", "--repo", "a;b", "--continue", "--then", "message"]));
+    assert!(refused(&["s1", "--issue", "TW-1", "--tracker", "linear", "--repo", "Tolkster", "App", "--continue", "--then", "message"]));
+    assert!(refused(&["s1", "--issue", "TW-1", "--tracker", "linear", "--repo", "a;b", "--continue", "--then", "message"]));
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -247,10 +258,10 @@ fn a_worker_on_another_harness_is_launched_on_it() {
     assert_eq!(ready.args.len(), 8, "{:?}", ready.args);
     // Its agent learns its worker from the launch, as the record holds it: its hooks read no records.
     let id = linear.records.workers.borrow().keys().next().cloned().unwrap();
-    assert_eq!(ready.env[..2], [(crate::cli::WORKTREE_ENV.to_string(), id.to_string()), (crate::cli::ISSUE_ENV.to_string(), "TW-1".to_string())]);
+    assert_eq!(ready.env[..3], [(crate::cli::WORKTREE_ENV.to_string(), id.to_string()), (crate::cli::ISSUE_ENV.to_string(), "TW-1".to_string()), (crate::cli::TRACKER_ENV.to_string(), "linear".to_string())]);
     // And how it was launched, for its session's timing.
-    assert_eq!((ready.env.len(), ready.env[2].0.as_str()), (3, crate::timing::LAUNCH_ENV));
-    assert!(crate::timing::launch_of(&ready.env[2].1).is_some_and(|(kind, _, _)| kind == crate::timing::Kind::Resume));
+    assert_eq!((ready.env.len(), ready.env[3].0.as_str()), (4, crate::timing::LAUNCH_ENV));
+    assert!(crate::timing::launch_of(&ready.env[3].1).is_some_and(|(kind, _, _)| kind == crate::timing::Kind::Resume));
     // A traced worker's line says so, whatever its host's config, and its environment names
     // the session it traces; one that isn't, as above, names none.
     let traced = Worker { trace: true, ..resume.clone() };
@@ -271,10 +282,10 @@ fn a_worker_on_another_harness_is_launched_on_it() {
     assert!(!root.join(".claude.json").exists() && !root.join("tolkster-briefs").exists());
     // A harness this build doesn't launch, or an effort that isn't the harness's, is refused.
     let refused = |words: &[&str]| Worker::parse(&crate::args::parse(&words.iter().map(|w| w.to_string()).collect::<Vec<_>>(), &OPTIONS, true).unwrap()).is_err();
-    assert!(refused(&["s1", "--issue", "TW-1", "--harness", "codex", "--model", "gpt", "--effort", "high", "--continue", "--then", "message"]));
-    assert!(refused(&["s1", "--issue", "TW-1", "--harness", "stub", "--model", "stub", "--effort", "high", "--continue", "--then", "message"]));
-    assert!(refused(&["s1", "--issue", "TW-1", "--harness", "stub", "--continue", "--then", "message"]));
-    assert!(refused(&["s1", "--issue", "TW-1", "--harness", "bare", "--model", "m", "--effort", "deep", "--continue", "--then", "message"]));
+    assert!(refused(&["s1", "--issue", "TW-1", "--tracker", "linear", "--harness", "codex", "--model", "gpt", "--effort", "high", "--continue", "--then", "message"]));
+    assert!(refused(&["s1", "--issue", "TW-1", "--tracker", "linear", "--harness", "stub", "--model", "stub", "--effort", "high", "--continue", "--then", "message"]));
+    assert!(refused(&["s1", "--issue", "TW-1", "--tracker", "linear", "--harness", "stub", "--continue", "--then", "message"]));
+    assert!(refused(&["s1", "--issue", "TW-1", "--tracker", "linear", "--harness", "bare", "--model", "m", "--effort", "deep", "--continue", "--then", "message"]));
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -312,7 +323,7 @@ fn the_baseline_is_the_later_of_creation_and_the_last_description_edit() {
 // A story's worker opens a PR even where its repo lands direct: `tolkster land` refuses a story.
 #[test]
 fn a_story_lands_by_pr() {
-    assert_eq!(lands(&"TW-1".into(), Land::Direct), Land::Direct);
-    assert_eq!(lands(&"sc-1".into(), Land::Direct), Land::Pr);
-    assert_eq!(lands(&"SC-1".into(), Land::Pr), Land::Pr);
+    assert_eq!(lands(Tracker::Linear, Land::Direct), Land::Direct);
+    assert_eq!(lands(Tracker::Shortcut, Land::Direct), Land::Pr);
+    assert_eq!(lands(Tracker::Shortcut, Land::Pr), Land::Pr);
 }

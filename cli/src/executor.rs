@@ -310,7 +310,7 @@ fn start_worker(call: &mut Call, repo: &str, orchestrate: bool, at: Where, then:
     let (rung, notes) = config.ladder.choose(issue.size(), &issue.labels);
     let (plan_first, review) = (plans_first(issue), review_size(issue, config.review.deep_at));
     let how = How::Start { plan_first, orchestrate, auto_merge: auto_merges(issue), review, then };
-    let worker = Worker { session_id: session_id.clone(), identifier: identifier.clone(), repo: Some(repo.clone()), launch: Some(rung.launch.clone()), build: prebuilt::commit(), trace: traces(config, Some(repo)), timing: config.timing, how };
+    let worker = Worker { session_id: session_id.clone(), identifier: identifier.clone(), tracker: call.command.tracker()?, repo: Some(repo.clone()), launch: Some(rung.launch.clone()), build: prebuilt::commit(), trace: traces(config, Some(repo)), timing: config.timing, how };
     let rung_from = if review == ReviewSize::Unsized { RungFrom::NoEstimate } else { RungFrom::Claim };
     let mut problems: Vec<Problem> = notes.into_iter().map(Problem::Rung).collect();
     let worktree_id = create_worktree(call.ports, &worker, &rung.launch, rung_from, at)?;
@@ -479,7 +479,7 @@ fn relaunched(call: &mut Call, worktree: &Worktree, record: &WorkerRecord, ident
     }
     let repo = repo_of(call.ports.orca, worktree);
     let trace = traces(config, repo.as_deref());
-    let worker = Worker { session_id: session_id.clone(), identifier, repo, launch, build: prebuilt::commit(), trace, timing: config.timing, how }.command()?;
+    let worker = Worker { session_id: session_id.clone(), identifier, tracker: call.command.tracker()?, repo, launch, build: prebuilt::commit(), trace, timing: config.timing, how }.command()?;
     // As a start's relaunch: no setup is left running beside it.
     call.ports.orca.close_all(&worktree.id)?;
     call.ports.orca.start_agent(&worktree.id, &worker)?;

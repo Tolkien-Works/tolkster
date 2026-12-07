@@ -107,7 +107,7 @@ fn a_thread_turn_opens_on_its_batch_and_answers_with_its_terminal() {
     {
         let w = world.borrow();
         assert_eq!(w.opened.len(), 1);
-        assert!(w.opened[0].0 == CONVERSATIONS && w.opened[0].2.contains(&format!("tolkster converse --thread {ROOT} --request {through} --brief")), "{:?}", w.opened);
+        assert!(w.opened[0].0 == CONVERSATIONS && w.opened[0].2.contains(&format!("tolkster converse --thread {ROOT} --tracker linear --request {through} --brief")), "{:?}", w.opened);
         assert!(w.terminals.iter().any(|t| t.handle.as_deref() == Some(terminal.as_str())));
         assert_eq!(w.git["/wt/tolkster-conversations"].head, TIP);
     }

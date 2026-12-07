@@ -350,16 +350,24 @@ fn envelope(value: &Value) -> Result<Command, String> {
     let version = value.get("version").and_then(Value::as_u64).ok_or_else(|| format!("{id}: a command without a version"))?;
     let urgent = value.get("urgent").and_then(Value::as_bool).unwrap_or(false);
     let issue_id = own.map_or_else(|| issue.own_id(), Id::parse).ok_or_else(|| format!("{id}: a command without its issue's ID"))?;
-    // The key picks the tracker and the identifier the worktree, so both must name one issue:
-    // one tracker, and a story's number in both.
+    // The key carries the tracker and the identifier picks the worktree, so both must name one
+    // issue: a story's `sc-<number>` and no other, a Linear issue's never a story's shape.
     let canonical = identifier.canonical();
     let story = canonical.as_str().strip_prefix("sc-");
-    let one_issue = own.is_some() || (issue.tracker() == Some(identifier.tracker()) && story.is_none_or(|n| n == issue_id.as_str()));
+    let one_issue = own.is_some() || (issue.tracker() == Some(identifier.written_tracker()) && story.is_none_or(|n| n == issue_id.as_str()));
     let order = match one_issue {
         true => order(kind, value.get("args").unwrap_or(&Value::Null)).ok_or_else(|| format!("{id}: a {} command without its plain args", kind.name())),
         false => Err(format!("{id}: its key and identifier name different issues")),
     };
     Ok(Command { id, kind, issue, issue_id, identifier, version, urgent, order, queued: queued(value.get("args").unwrap_or(&Value::Null)) })
+}
+
+impl Command {
+    // The tracker its issue is on, as its key carries it: what a worker or a turn it launches
+    // acts on. The triage machine's and the fleet's have none, and launch nothing on one.
+    pub fn tracker(&self) -> Result<Tracker, Error> {
+        self.issue.tracker().ok_or_else(|| Error::Failed(format!("{}: a command on no tracker launches nothing", self.id)))
+    }
 }
 
 // Some(None) for a key missing or null, `parse` of its value otherwise; None for a value of

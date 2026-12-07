@@ -36,6 +36,9 @@ tell them: change either only in step with the briefs. `tolkster help` lists the
   agents run: in a worker's marked worktree ([Co-author](co-author.md)) and in a
   conversation's turn. It guards against a slip, not a security boundary (`Asker`,
   `commands/asker.rs`). `--delegate` and `issue chain` need `--session` (else exit 2).
+- **The tracker** is the named issue key's, else the launch's `TOLKSTER_TRACKER`, which
+  `listen` gives a worker and a turn as `--tracker`. Launched without one, a command fails;
+  only the owner's checkout defaults to Linear (`live::worker_tracker`).
 - **A reply's turn names its thread** instead, `--thread <commentId>`, checked to be the
   turn's own and to hold the owner's reply by its request. `issue update` changes only
   the thread's issue (else exit 2); `issue create` files a sub-issue of it unless

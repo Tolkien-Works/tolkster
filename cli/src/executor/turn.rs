@@ -95,7 +95,8 @@ fn open_turn(call: &mut Call, repo: &str, repo_id: &str, request: Option<&Time>,
     write_file(&path, &brief.render())?;
     // Never older than what the record holds, or the write would be ignored.
     let at = before.map(|c| c.at.clone()).into_iter().chain([iso(now_ms())]).max().unwrap_or_default();
-    let turn = |stale| Turn { session_id, issue: identifier, agent_session: &agent_session, request, messages_after: after, brief: &path, stale };
+    let tracker = call.command.tracker()?;
+    let turn = |stale| Turn { session_id, tracker, agent_session: &agent_session, request, messages_after: after, brief: &path, stale };
     // Checked before anything is recorded.
     turn(false).command()?;
     call.ports.records.converse(session_id, &Conversation { agent_session: agent_session.to_string(), terminal: None, at: at.clone() })?;

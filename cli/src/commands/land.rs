@@ -36,7 +36,7 @@ const CONFLICTS: u8 = 7;
 // nothing and makes each of them again.
 pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let parsed = parse(argv, OPTIONS, false)?;
-    if worker_tracker() == Tracker::Shortcut {
+    if worker_tracker()? == Tracker::Shortcut {
         return Err(Error::Usage("land is for a Linear issue: a story's work goes in a PR".into()));
     }
     let value = |name| parsed.non_empty(name);

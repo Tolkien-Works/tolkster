@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use ureq::Agent;
 
 use crate::args::{Kind, parse};
-use crate::cli::{CONVERSATION_ENV, THREAD_ENV, TURN_ISSUE_ENV, env, logged};
+use crate::cli::{CONVERSATION_ENV, THREAD_ENV, TRACKER_ENV, env, logged};
 use crate::commands::messages;
 use crate::exec::run_command;
 use crate::machine::{Reader, turn_idle};
@@ -31,11 +31,11 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         return run_thread(agent, argv);
     }
     let parsed = parse(argv, &converse::TURN_OPTIONS, true)?;
-    let Some(converse::ParsedTurn { session_id, issue, agent_session, request, messages_after, brief, stale }) = converse::ParsedTurn::parse(&parsed)? else {
-        return Err(Error::Usage("converse needs <sessionId>, --issue, --agent-session and --brief".into()));
+    let Some(converse::ParsedTurn { session_id, tracker, agent_session, request, messages_after, brief, stale }) = converse::ParsedTurn::parse(&parsed)? else {
+        return Err(Error::Usage("converse needs <sessionId>, --tracker, --agent-session and --brief".into()));
     };
     // The turn's own reads, and its Claude's commands, act on the session's issue's tracker.
-    live::turn_on(issue);
+    live::turn_on(tracker);
     // One turn: its end, the terminal's close, is the machine's `turnEnded`, which says it
     // stopped when it answered nothing, and starts the next turn for a reply that came meanwhile.
     let code = run_turn(agent, Request::Session(&session_id), &agent_session, request, messages_after.as_deref(), &brief, stale);
@@ -73,7 +73,7 @@ fn close(handle: &str) -> bool {
     })
 }
 
-pub const THREAD_OPTIONS: &[(&str, Kind)] = &[("thread", Kind::String), ("request", Kind::String), ("replies-after", Kind::String), ("brief", Kind::String), ("stale", Kind::Boolean)];
+pub const THREAD_OPTIONS: &[(&str, Kind)] = &[("thread", Kind::String), ("tracker", Kind::String), ("request", Kind::String), ("replies-after", Kind::String), ("brief", Kind::String), ("stale", Kind::Boolean)];
 
 // A turn as a session's, warm too: its first batch is the replies after `--replies-after` up
 // to the request at `--request`. Its end, the terminal's close, is the machine's `turnEnded`,
@@ -81,14 +81,15 @@ pub const THREAD_OPTIONS: &[(&str, Kind)] = &[("thread", Kind::String), ("reques
 // came meanwhile.
 fn run_thread(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let parsed = parse(argv, THREAD_OPTIONS, false)?;
-    let (Some(root), Some(request), Some(brief)) = (parsed.non_empty("thread"), parsed.non_empty("request"), parsed.non_empty("brief")) else {
-        return Err(Error::Usage("converse --thread needs --request and --brief".into()));
+    let (Some(root), Some(tracker), Some(request), Some(brief)) = (parsed.non_empty("thread"), parsed.non_empty("tracker"), parsed.non_empty("request"), parsed.non_empty("brief")) else {
+        return Err(Error::Usage("converse --thread needs --tracker, --request and --brief".into()));
     };
-    let (root, request) = (converse::turn_id(root)?, Time::check(request)?);
+    let (root, tracker, request) = (converse::turn_id(root)?, converse::tracker_named(tracker)?, Time::check(request)?);
     let brief = PathBuf::from(brief);
     let (replies_after, stale) = (parsed.non_empty("replies-after").map(Time::check).transpose()?, parsed.flag("stale"));
     // The same checks the command line was made with.
-    ThreadTurn { root: &root, request: &request, replies_after: replies_after.as_ref(), brief: &brief, stale }.command()?;
+    ThreadTurn { root: &root, tracker, request: &request, replies_after: replies_after.as_ref(), brief: &brief, stale }.command()?;
+    live::turn_on(tracker);
     let code = run_turn(agent, Request::Thread(&root), &root, Some(request), replies_after.as_deref(), &brief, stale);
     end_turn(agent, &root);
     code
@@ -134,7 +135,7 @@ fn run_turn(agent: &Agent, asked: Request, agent_session: &Id, request: Option<T
         (Request::Thread(root), Some(request)) => (vec![(THREAD_ENV, format!("{root}@{request}"))], &[CONVERSATION_ENV, "ORCA_TERMINAL_HANDLE"]),
         (Request::Thread(_), None) => return Err(Error::Usage("converse --thread needs --request".into())),
     };
-    set.extend(live::turn_issue().map(|issue| (TURN_ISSUE_ENV, issue.to_string())));
+    set.extend(live::turn_tracker().map(|tracker| (TRACKER_ENV, tracker.name().to_string())));
     let turn::Started { mut process, mut input, output } = turn::start(agent_session, resume, &set, unset)?;
     input.send(&prompt)?;
     let (tx, rx) = mpsc::channel();

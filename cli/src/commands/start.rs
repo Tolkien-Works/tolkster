@@ -24,7 +24,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         return Err(Error::Usage("start needs <sessionId>".into()));
     };
     let issue = || -> Result<Value, Error> {
-        let issue = match worker_tracker() {
+        let issue = match worker_tracker()? {
             Tracker::Linear => session_issue(agent, session_id)?,
             Tracker::Shortcut => shortcut::read::session_story(agent, session_id, &owner(&files()?)?)?,
         };

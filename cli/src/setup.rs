@@ -83,6 +83,9 @@ pub enum How {
 pub struct Worker {
     pub session_id: Id,
     pub identifier: IssueKey,
+    // The issue's tracker, as the command `listen` launched it for carried it, never read from
+    // the key.
+    pub tracker: plain::Tracker,
     pub repo: Option<RepoName>,
     pub launch: Option<Launch>,
     // The commit the primary runs, which the host's own `tolkster` is made level with first
@@ -96,8 +99,9 @@ pub struct Worker {
     pub how: How,
 }
 
-pub const OPTIONS: [(&str, Kind); 16] = [
+pub const OPTIONS: [(&str, Kind); 17] = [
     ("issue", Kind::String),
+    ("tracker", Kind::String),
     ("build", Kind::String),
     ("repo", Kind::String),
     ("harness", Kind::String),
@@ -143,7 +147,7 @@ impl Worker {
     // One plain line, with no quote in it, so any host's shell, zsh's included, reads it as
     // `listen` wrote it, and no Linear or GitHub text: the host reads that itself.
     pub fn command(&self) -> Result<CommandLine, Error> {
-        let mut words = vec!["tolkster worker".to_string(), self.session_id.to_string(), format!("--issue {}", self.identifier)];
+        let mut words = vec!["tolkster worker".to_string(), self.session_id.to_string(), format!("--issue {}", self.identifier), format!("--tracker {}", self.tracker.name())];
         match &self.repo {
             Some(repo) if plain_repo(repo) => words.push(format!("--repo {repo}")),
             // A resume or a round goes without its hook, a start not at all.
@@ -178,12 +182,13 @@ impl Worker {
     pub fn parse(parsed: &Parsed) -> Result<Worker, Error> {
         let usage = |what: &str| Error::Usage(format!("worker: {what}"));
         let named = |option: &str| parsed.non_empty(option);
-        let (Some(session_id), Some(identifier)) = (parsed.first(), named("issue")) else { return Err(usage("needs <sessionId> and --issue")) };
+        let (Some(session_id), Some(identifier), Some(tracker)) = (parsed.first(), named("issue"), named("tracker")) else { return Err(usage("needs <sessionId>, --issue and --tracker")) };
         // A value the shell split would leave words over: never taken as read.
         if parsed.positionals.len() > 1 {
             return Err(usage("takes one <sessionId>, and plain values"));
         }
         let (session_id, identifier) = (Id::check(session_id)?, IssueKey::check(identifier)?);
+        let tracker = plain::Tracker::named(tracker).ok_or_else(|| usage("--tracker is linear or shortcut"))?;
         let repo = named("repo").map(RepoName::check).transpose()?.filter(plain_repo);
         if named("repo").is_some() && repo.is_none() {
             return Err(usage("--repo isn't a plain name"));
@@ -218,8 +223,17 @@ impl Worker {
             }
             _ => return Err(usage("pass one of --review, --continue or --round")),
         };
-        Ok(Worker { session_id, identifier, repo, launch, build, trace: parsed.flag("trace"), timing: !parsed.flag("no-timing"), how })
+        Ok(Worker { session_id, identifier, tracker, repo, launch, build, trace: parsed.flag("trace"), timing: !parsed.flag("no-timing"), how })
     }
+}
+
+// The line's `--build`, read before the line is, so a host on an older build, which would refuse
+// an option it doesn't know yet, still levels first (prebuilt::level). None for none, or one
+// that isn't a full commit.
+pub fn build_of(argv: &[String]) -> Option<Sha> {
+    let at = argv.iter().position(|word| word == "--build" || word.starts_with("--build="))?;
+    let value = argv[at].strip_prefix("--build=").or_else(|| argv.get(at + 1).map(String::as_str))?;
+    Sha::parse(value)
 }
 
 // A repo's name as the line carries it, unquoted: letters, digits, `.`, `_` and `-`.
@@ -255,7 +269,7 @@ pub fn set_up(host: &mut Host, worker: &Worker) -> Result<Ready, Error> {
     let harness = harness::check(worker.launch.as_ref())?;
     let (session_id, identifier) = (&worker.session_id, &worker.identifier);
     let config = host.config;
-    let mut env = crate::card::launch_env(&own_worktree(host, identifier, matches!(worker.how, How::Start { .. }).then_some(session_id))?).to_vec();
+    let mut env = crate::card::launch_env(&own_worktree(host, identifier, matches!(worker.how, How::Start { .. }).then_some(session_id))?, worker.tracker).to_vec();
     let kind = match worker.how {
         How::Start { .. } => timing::Kind::Start,
         How::Continue(_) => timing::Kind::Resume,
@@ -374,7 +388,7 @@ fn start(host: &mut Host, worker: &Worker, taken: impl Fn(&Launch, &crate::reque
         problems.push(format!("continuing {identifier}'s pushed branch failed, so the worker starts from main: {error}"));
     }
     let review = host.config.review_for(Some(repo));
-    let land = lands(identifier, host.config.repos.entry(repo).map_or(Land::Pr, |entry| entry.land));
+    let land = lands(worker.tracker, host.config.repos.entry(repo).map_or(Land::Pr, |entry| entry.land));
     let mut brief = Brief { identifier, session_id, branch_name, repo, taken: &taken, reconcile, copilot, owner_name: &host.config.owner.name, reviewers: &review.reviewers, startup: Startup::Unpushed, land };
     brief.check()?;
     brief.startup = set_up_branch(host.run, host.dir, &brief, problems);
@@ -395,8 +409,8 @@ fn start(host: &mut Host, worker: &Worker, taken: impl Fn(&Launch, &crate::reque
 
 // How the worker's work lands: as its repo's `land` says, but a story's by PR, as `tolkster
 // land` is Linear's alone (commands/land.rs).
-pub fn lands(identifier: &IssueKey, repo: Land) -> Land {
-    if identifier.tracker() == plain::Tracker::Shortcut { Land::Pr } else { repo }
+pub fn lands(tracker: plain::Tracker, repo: Land) -> Land {
+    if tracker == plain::Tracker::Shortcut { Land::Pr } else { repo }
 }
 
 // Only SHAs and a count come back, never what the commits say. A failed fetch goes in

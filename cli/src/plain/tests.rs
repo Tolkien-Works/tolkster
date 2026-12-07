@@ -22,7 +22,7 @@ fn identifiers_are_a_team_key_and_a_number() {
 fn a_key_says_its_tracker_and_keeps_its_case_as_that_tracker_writes_it() {
     for (key, tracker, canonical) in [("tw-7", Tracker::Linear, "TW-7"), ("SC1-7", Tracker::Linear, "SC1-7"), ("sc-7", Tracker::Shortcut, "sc-7"), ("SC-7", Tracker::Shortcut, "sc-7")] {
         let key = IssueKey::parse(key).unwrap();
-        assert_eq!((key.tracker(), key.canonical().as_str()), (tracker, canonical));
+        assert_eq!((key.written_tracker(), key.canonical().as_str()), (tracker, canonical));
     }
 }
 

@@ -14,7 +14,7 @@ pub const OPTIONS: &[(&str, Kind)] = &[("file", Kind::String)];
 
 pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let input = parse_plan(argv, read_body)?;
-    calls(agent).set_plan(&input)?;
+    calls(agent)?.set_plan(&input)?;
     Ok(0)
 }
 

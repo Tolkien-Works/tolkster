@@ -382,8 +382,8 @@ pub const COMMANDS: &[Spec] = &[
     // Its run takes the thread's form too, wherever --thread is, with
     // commands::converse::THREAD_OPTIONS, which the brief check would refuse: no brief names it.
     Spec { words: &["converse"], options: &crate::converse::TURN_OPTIONS, arguments: true, run: converse::run, help: r#"
-  converse <sessionId> --issue <key> --agent-session <uuid> [--request <time>] [--messages-after <time>] --brief <path> [--stale]
-  converse --thread <commentId> --request <time> [--replies-after <time>] --brief <path> [--stale]
+  converse <sessionId> --tracker linear|shortcut --agent-session <uuid> [--request <time>] [--messages-after <time>] --brief <path> [--stale]
+  converse --thread <commentId> --tracker linear|shortcut --request <time> [--replies-after <time>] --brief <path> [--stale]
                                            one turn of a conversation, run by listen in the
                                            repo's conversations checkout: Claude on the
                                            turn's brief, reading only; with --thread, a turn
@@ -409,7 +409,7 @@ pub const COMMANDS: &[Spec] = &[
                                            not for people"# },
     Spec { words: &["hook"], options: &[], arguments: false, run: |_, _| hook::usage(), help: "" },
     Spec { words: &["worker"], options: &crate::setup::OPTIONS, arguments: true, run: worker::run, help: r#"
-  worker <sessionId> --issue <TW-123> [--repo <name>] [--model <m> --effort <e>]
+  worker <sessionId> --issue <TW-123> --tracker linear|shortcut [--repo <name>] [--model <m> --effort <e>]
       (--review <size> [--plan-first] [--orchestrate] [--manual-merge] [--then <why>]
       | --continue --then <why> | --round review|last|rebase --pr <n>)
                                            the line listen starts a worker's terminal on, on

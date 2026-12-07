@@ -146,6 +146,9 @@ impl RepoMap {
                 }
             };
             let (projects, teams, values) = (list("projects")?, list("teams")?, list("values")?);
+            if teams.iter().any(|team| story_team(team)) {
+                return Err(at("names a team keyed SC, whose issues' keys can't be told from Shortcut stories'"));
+            }
             let review = match entry.get("review") {
                 None | Some(Value::Null) => None,
                 Some(v) => Some(repo_review(v).map_err(|why| at(&why))?).filter(|r| *r != RepoReview::default()),
@@ -255,6 +258,12 @@ fn same(a: &str, b: &str) -> bool {
 
 fn by_project(entry: &Entry, place: &Place) -> bool {
     entry.projects.iter().any(|p| [&place.project_id, &place.project].into_iter().flatten().any(|q| same(p, q)))
+}
+
+// A Linear team keyed `SC`, whose issues' keys a person would write as a story's `sc-<n>`
+// (IssueKey::written_tracker): refused.
+pub fn story_team(key: &str) -> bool {
+    key.eq_ignore_ascii_case("sc")
 }
 
 fn by_team(entry: &Entry, place: &Place) -> bool {

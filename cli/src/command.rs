@@ -180,7 +180,7 @@ fn carried(config: &Config, ports: &mut Ports, command: &Command, order: &Order,
             if !thread {
                 session_on_issue(ports, command, session_id)?;
             }
-            if *notice == Notice::NoRepo && !*thread && command.identifier.tracker() == plain::Tracker::Shortcut
+            if *notice == Notice::NoRepo && !*thread && command.issue.tracker() == Some(plain::Tracker::Shortcut)
                 && let Some(asked) = which_repo(config, ports, command, session_id)?
             {
                 return Ok(asked);
@@ -342,7 +342,7 @@ fn session_on_issue(ports: &Ports, command: &Command, session_id: &Id) -> Result
 //   the turn ended at once.
 fn thread_turn(config: &Config, ports: &mut Ports, command: &Command, root: &Id, request: Option<&Time>, after: Option<&Time>, beat: &dyn Fn()) -> Result<Finished, Error> {
     let Some(request) = request else { return Ok(Finished::failed()) };
-    let done = converse::thread_turn(config, ports, root, &command.issue_id, request, after, beat)?;
+    let done = converse::thread_turn(config, ports, root, &command.issue, request, after, beat)?;
     trace::event(Work::InThread(done.turn()));
     Ok(match done {
         InThread::Opened(terminal, _) => Finished::ok(json!({ "terminal": terminal })),
