@@ -135,6 +135,8 @@ fn two_entries_claiming_a_project_or_a_team_is_a_config_error() {
     assert!(project.contains("project \"web\""), "{project}");
     let team = error(json!({ "Site": { "teams": ["WEB"] }, "Plan Portal": { "teams": ["web"] } }));
     assert!(team.contains("team \"web\""), "{team}");
+    // A team keyed SC writes keys a story's shape, so neither `config` nor `repo map` takes it.
+    assert!(error(json!({ "Site": { "teams": ["sc"] } })).contains("keyed SC"));
 }
 
 #[test]

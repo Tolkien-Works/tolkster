@@ -31,9 +31,9 @@ triage, chains and the rebuild are Linear's alone.
   opens none. `/token`'s `for: "shortcut"` hands its access token, the
   workspace's slug, both member IDs and `SHORTCUT_STATES` to `listen` and worker hosts
   alike: no machine holds Shortcut's credentials or a copy of the mapping.
-- **The CLI** (`cli/src/shortcut.rs`) acts on a story through the ports, picked by the issue
-  key: a worker's own, a conversation turn's (`converse --issue`), or the one a command
-  names, `listen`'s `shortcut:<n>` included.
+- **The CLI** (`cli/src/shortcut.rs`) acts on a story through the ports, picked by the
+  tracker its launch carried ([CLI](cli.md#the-owner-and-sessions)), `listen`'s
+  `shortcut:<n>`, or the key a command names.
   Activities go in the session's `turn`, keyed by their ID, an action as a thought; a state
   moves to the one mapped to its role. A read carries the story's blockers (`blocks` links;
   one in an unmapped state finishes once completed or archived) and priority (the `priority`
@@ -58,8 +58,9 @@ The Worker secrets are `ShortcutEnv`'s. Unset, the webhook and the install answe
   `owners` is undelegation, whoever but the agent made it.
 - An event's `id` is its delivery ID, reused on Shortcut's retries, which the intake dedupes.
 - A story session's owner is `/token`'s `ownerMemberId` alone: without it, none is.
-- A command's key picks its tracker and its identifier its worktree, so both name one issue,
-  a story's number in both, or it ends `failed`.
+- A command's key carries its tracker and its identifier picks its worktree, so both name one
+  issue, a story's number in both, or it ends `failed`.
+- Only a key a person wrote is read for its tracker, and no repo entry takes a team keyed `SC`.
 - A story's comment counts only as the owner's and undeleted, checked by the Worker and again
   by `readComment`, and the intake takes it once, by its own key.
 - A Shortcut answer not in v4's shape (`entity`, `entities` or the agent API's `data`, a
