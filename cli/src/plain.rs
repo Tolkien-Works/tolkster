@@ -227,6 +227,10 @@ impl TrackedId {
         TrackedId(name.to_string())
     }
 
+    pub fn story(number: u64) -> TrackedId {
+        TrackedId(format!("{SHORTCUT}{number}"))
+    }
+
     // A Linear issue's, from its ID as Linear wrote it; None for one that isn't plain.
     pub fn of_linear(id: &str) -> Option<TrackedId> {
         Id::parse(id).map(|id| TrackedId::linear(&id))

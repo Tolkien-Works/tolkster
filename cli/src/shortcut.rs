@@ -197,16 +197,39 @@ pub fn time(text: &str) -> String {
     instant(text).map_or_else(|| text.to_string(), iso)
 }
 
-// A list, which Shortcut answers bare or under `data`.
-fn listed(value: Value) -> Vec<Value> {
+// A list, which v4 answers under `entities` and the agent API under `data`. Anything else
+// fails, so an answer of another shape never reads as an empty list.
+fn listed(value: Value, what: &str) -> Result<Vec<Value>, Error> {
     match value {
-        Value::Array(items) => items,
-        Value::Object(mut fields) => match fields.remove("data") {
-            Some(Value::Array(items)) => items,
-            _ => Vec::new(),
+        Value::Object(mut fields) => match fields.remove("entities").or_else(|| fields.remove("data")) {
+            Some(Value::Array(items)) => Ok(items),
+            _ => Err(Error::Failed(format!("Shortcut's answer for {what} wasn't a list"))),
         },
-        _ => Vec::new(),
+        _ => Err(Error::Failed(format!("Shortcut's answer for {what} wasn't a list"))),
     }
+}
+
+// A v4 list is read this many pages at most.
+const LIST_PAGES: usize = 20;
+
+// Every page of a v4 list, by each page's `next_page_url`, followed only within the workspace's
+// own API: the URL is Shortcut's text.
+fn every_page(agent: &Agent, path: &str, what: &str) -> Result<Vec<Value>, Error> {
+    let prefix = format!("{API}/{}", url_part(&install(agent, None)?.slug));
+    let (mut all, mut next) = (Vec::new(), path.to_string());
+    for _ in 0..LIST_PAGES {
+        let mut page = call(agent, Method::GET, &next, None, what)?;
+        let after = page["next_page_url"].as_str().map(String::from);
+        all.extend(listed(page.take(), what)?);
+        match after {
+            None => return Ok(all),
+            Some(url) => match url.strip_prefix(&prefix).filter(|rest| rest.starts_with('/')) {
+                Some(rest) => next = rest.to_string(),
+                None => return Err(Error::Failed(format!("Shortcut's next page of {what} was elsewhere"))),
+            },
+        }
+    }
+    Err(Error::Failed(format!("{what} ran past {LIST_PAGES} pages")))
 }
 
 // A story's number from its key or its number alone: `sc-12`, `SC-12` or `12`.
@@ -259,8 +282,9 @@ pub struct Activity {
     pub created_at: String,
 }
 
+// A story as v4 reads one (`V4Story`), its nested references flattened to their IDs.
 #[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
+#[serde(from = "V4Story")]
 pub struct Story {
     pub id: u64,
     pub name: String,
@@ -271,23 +295,121 @@ pub struct Story {
     pub estimate: Option<f64>,
     pub labels: Vec<Label>,
     pub custom_fields: Vec<FieldValue>,
+    // The stories that block it, by number, from its links.
+    pub blocked_by: Vec<u64>,
+    // Its links were read in part, so an unread one may block it.
+    pub more_links: bool,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
     pub completed_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
 pub struct Label {
     pub name: String,
 }
 
-// A story's value in one custom field, by its ID: the field's own, never its name, which
-// changes.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
+// A story's value in one custom field, by their IDs: never by name, which changes.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct FieldValue {
+    pub field_id: String,
     pub value_id: String,
+}
+
+// A list v4 nests in an answer, which may hold fewer than all of its items.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Nested<T> {
+    entities: Vec<T>,
+    total_items: Option<usize>,
+}
+
+impl<T> Nested<T> {
+    fn whole(&self) -> bool {
+        self.total_items.is_none_or(|total| total <= self.entities.len())
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Ref<I: Default> {
+    id: I,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct V4Value {
+    id: String,
+    field: Ref<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct V4Link {
+    verb: String,
+    subject: Ref<u64>,
+    object: Ref<u64>,
+}
+
+// GET `stories/{n}`'s `entity`. Only the ID is required, so a story read in another shape
+// fails rather than reads as an empty one.
+#[derive(Deserialize)]
+struct V4Story {
+    id: u64,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    app_url: String,
+    #[serde(default)]
+    workflow_state: Option<Ref<u64>>,
+    #[serde(default)]
+    owners: Nested<Ref<String>>,
+    #[serde(default)]
+    estimate: Option<f64>,
+    #[serde(default)]
+    labels: Nested<Label>,
+    #[serde(default)]
+    custom_field_values: Nested<V4Value>,
+    #[serde(default)]
+    story_links: Nested<V4Link>,
+    #[serde(default)]
+    created_at: Option<String>,
+    #[serde(default)]
+    updated_at: Option<String>,
+    #[serde(default)]
+    completed_at: Option<String>,
+}
+
+impl From<V4Story> for Story {
+    fn from(s: V4Story) -> Story {
+        // The subject blocks the object.
+        let mut blocked_by: Vec<u64> = s.story_links.entities.iter().filter(|l| l.verb == "blocks" && l.object.id == s.id && l.subject.id != 0).map(|l| l.subject.id).collect();
+        blocked_by.sort_unstable();
+        blocked_by.dedup();
+        Story {
+            id: s.id,
+            name: s.name,
+            description: s.description,
+            app_url: s.app_url,
+            workflow_state_id: s.workflow_state.map(|state| state.id),
+            owner_ids: s.owners.entities.into_iter().map(|o| o.id).collect(),
+            estimate: s.estimate,
+            labels: s.labels.entities,
+            custom_fields: s.custom_field_values.entities.into_iter().map(|v| FieldValue { field_id: v.field.id, value_id: v.id }).collect(),
+            more_links: !s.story_links.whole(),
+            blocked_by,
+            created_at: s.created_at,
+            updated_at: s.updated_at,
+            completed_at: s.completed_at,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Entity<T> {
+    entity: T,
 }
 
 // A session's path, from a plain ID alone, so a named session never leaves it.
@@ -310,7 +432,7 @@ pub fn activities(agent: &Agent, id: &str) -> Result<Vec<Activity>, Error> {
     let path = format!("{}/activities", session_path(id)?);
     let (mut all, mut after) = (Vec::new(), 0);
     for _ in 0..PAGES {
-        let page = listed(call(agent, Method::GET, &format!("{path}?after={after}&limit={PAGE}"), None, "the session's activities")?);
+        let page = listed(call(agent, Method::GET, &format!("{path}?after={after}&limit={PAGE}"), None, "the session's activities")?, "the session's activities")?;
         let newest = page.iter().filter_map(|a| a["sequence"].as_u64()).max().unwrap_or(after);
         let full = page.len() == PAGE;
         all.extend(page.into_iter().filter_map(|a| serde_json::from_value::<Activity>(a).ok()).filter(|a| a.sequence > after));
@@ -417,34 +539,72 @@ pub fn with_link(links: &[Link], label: &str, url: &str) -> Option<Value> {
     })
 }
 
+// v4 answers a story under `entity`.
 pub fn story(agent: &Agent, id: &str) -> Result<Story, Error> {
-    decode(call(agent, Method::GET, &story_path(id)?, None, "story")?, "Shortcut's story")
+    decode::<Entity<Story>>(call(agent, Method::GET, &story_path(id)?, None, "story")?, "Shortcut's story").map(|answer| answer.entity)
 }
 
-// A custom field and its values, by ID and by name.
+// A custom field and its values, by ID and by name. `canonical_name` names Shortcut's own
+// fields, `priority` among them, whatever the workspace calls them.
 #[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
 pub struct CustomField {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub canonical_name: Option<String>,
+    #[serde(default, deserialize_with = "or_none")]
     pub values: Vec<CustomValue>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
 pub struct CustomValue {
     pub id: String,
     pub value: String,
+    #[serde(default)]
+    pub position: i64,
+}
+
+// A list v4 may send as null.
+fn or_none<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Vec<T>, D::Error> {
+    Ok(Option::<Vec<T>>::deserialize(d)?.unwrap_or_default())
+}
+
+// The story's priority as Linear numbers one, so the queue ranks both alike: the values of
+// Shortcut's priority field in their order (Highest, High, Medium, Low) as 1 to 4, a value past
+// them as 4, and none as 0.
+pub fn priority(story: &Story, fields: &[CustomField]) -> u8 {
+    let Some(field) = fields.iter().find(|f| f.canonical_name.as_deref() == Some("priority")) else { return 0 };
+    let Some(chosen) = story.custom_fields.iter().find(|v| v.field_id == field.id) else { return 0 };
+    let mut values: Vec<&CustomValue> = field.values.iter().collect();
+    values.sort_by_key(|v| v.position);
+    values.iter().position(|v| v.id == chosen.value_id).map_or(0, |at| (at + 1).min(4) as u8)
 }
 
 // The workspace's custom fields.
 pub fn custom_fields(agent: &Agent) -> Result<Vec<CustomField>, Error> {
-    decode(Value::Array(listed(call(agent, Method::GET, "/custom-fields", None, "custom fields")?)), "Shortcut's custom fields")
+    decode(Value::Array(every_page(agent, "/custom-fields", "custom fields")?), "Shortcut's custom fields")
 }
 
-// The story's comments, as Shortcut answers them.
+// The story's comments, as Shortcut answers them, every page.
 pub fn comments(agent: &Agent, id: &str) -> Result<Vec<Value>, Error> {
-    Ok(listed(call(agent, Method::GET, &format!("{}/comments", story_path(id)?), None, "story's comments")?))
+    every_page(agent, &format!("{}/comments", story_path(id)?), "story's comments")
+}
+
+// One of the story's comments, as v4 answers it under `entity`; None when the story has none
+// by that ID.
+pub fn story_comment(agent: &Agent, id: &str, comment: &str) -> Result<Option<Value>, Error> {
+    let number: u64 = comment.parse().map_err(|_| Error::Usage(format!("{comment} isn't a Shortcut comment's ID")))?;
+    match send(agent, Method::GET, &format!("{}/comments/{number}", story_path(id)?), None, "the comment", Repeat::Safe)? {
+        (200..=299, mut answer) if answer["entity"].is_object() => Ok(Some(answer["entity"].take())),
+        (200..=299, _) => Err(Error::Failed("Shortcut's comment came without its entity".into())),
+        (404, _) => Ok(None),
+        (status, _) => Err(refused("the comment", status)),
+    }
+}
+
+// A comment's or a reference's number, which v4 sends as a JSON number.
+pub fn number_of(value: &Value) -> Option<String> {
+    value.as_u64().map(|n| n.to_string())
 }
 
 // Posted as the agent's comment on the story, in the thread of comment `parent` when given.
@@ -456,12 +616,11 @@ pub fn comment(agent: &Agent, id: &str, parent: Option<&str>, body: &str, key: O
     if let Some(key) = key {
         input["external_id"] = json!(key);
     }
+    // v4 answers it under `entity`. Posted is posted: one without its ID is said, not retried.
     let created = call_with(agent, Method::POST, &format!("{}/comments", story_path(id)?), Some(&input), "the comment", Repeat::Once)?;
-    let id = match &created["id"] {
-        Value::Number(n) => n.to_string(),
-        other => other.as_str().unwrap_or_default().to_string(),
-    };
-    Ok(Reply { id, at: created["created_at"].as_str().map_or_else(now_iso, time) })
+    let entity = &created["entity"];
+    let id = number_of(&entity["id"]).ok_or_else(|| Error::Failed("Shortcut posted the comment but answered without its ID".into()))?;
+    Ok(Reply { id, at: entity["created_at"].as_str().map_or_else(now_iso, time) })
 }
 
 // An issue's change as a story takes it: its title, description, estimate and state. The rest

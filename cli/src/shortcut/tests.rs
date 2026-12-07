@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::read::{People, as_session, issue, now, shown};
+use super::read::{CommentKind, People, as_session, issue, now, shown, story_comment_kind};
 use super::*;
 use crate::sessions::IssueNow;
 use crate::tracker::{ActivityType, PlanStep};
@@ -105,7 +105,7 @@ fn activity(id: &str, sequence: u64, author: &str, kind: &str) -> Activity {
 #[test]
 fn the_owner_is_whom_the_worker_names() {
     let install = install();
-    let story: Story = serde_json::from_value(json!({ "id": 7, "name": "n", "app_url": "https://app/7", "workflow_state_id": 500, "owner_ids": ["agent"] })).unwrap();
+    let story: Story = serde_json::from_value(json!({ "id": 7, "name": "n", "app_url": "https://app/7", "workflow_state": { "id": 500 }, "owners": { "entities": [{ "id": "agent" }] } })).unwrap();
     let people = People { owner_member: install.owner_member_id.as_deref(), owner_id: "owner-linear" };
     let activities = [activity("a1", 1, "owner-member", "prompt"), activity("a2", 2, "agent", "thought"), activity("a3", 3, "someone", "prompt")];
     let read = as_session(&session("owner-member"), Some(&story), &activities, &install, &people);
@@ -125,9 +125,12 @@ fn the_owner_is_whom_the_worker_names() {
 #[test]
 fn a_story_is_shown_as_an_issue_is() {
     let install = install();
-    let story: Story = serde_json::from_value(json!({ "id": 7, "name": "n", "app_url": "https://app/7", "workflow_state_id": 500, "labels": [{ "name": "bug" }] })).unwrap();
+    let story: Story = serde_json::from_value(json!({ "id": 7, "name": "n", "app_url": "https://app/7", "workflow_state": { "id": 500 }, "labels": { "entities": [{ "name": "bug" }] } })).unwrap();
     let people = People { owner_member: Some("owner-member"), owner_id: "owner-linear" };
-    let comments = [json!({ "id": 9, "text": "hi", "author_id": "owner-member", "created_at": "2026-12-07T05:01:00Z", "parent_id": 8 })];
+    let comments = [
+        json!({ "id": 9, "text": "hi", "author": { "id": "owner-member" }, "created_at": "2026-12-07T05:01:00Z", "deleted": false, "parent_comment": { "id": 8, "deleted": false } }),
+        json!({ "id": 10, "text": "gone", "author": { "id": "owner-member" }, "created_at": "2026-12-07T05:02:00Z", "deleted": true, "parent_comment": null }),
+    ];
     let printed = crate::commands::show::render(&shown(&story, Some(&comments), &install, &people), true, false, false).unwrap();
     assert_eq!(printed["issue"]["identifier"], "sc-7");
     assert_eq!(printed["issue"]["state"], json!({ "name": "review", "type": "started" }));
@@ -141,7 +144,7 @@ fn a_story_is_shown_as_an_issue_is() {
 #[test]
 fn a_storys_read_keeps_its_delegator() {
     use crate::command::read::{Ids, issue_read};
-    let story: Story = serde_json::from_value(json!({ "id": 7, "app_url": "https://app/7", "workflow_state_id": 400, "owner_ids": ["agent"] })).unwrap();
+    let story: Story = serde_json::from_value(json!({ "id": 7, "app_url": "https://app/7", "workflow_state": { "id": 400 }, "owners": { "entities": [{ "id": "agent" }] } })).unwrap();
     let ids = Ids { viewer: "agent", owner: "owner-linear" };
     let read = issue_read(&issue(&story, &install()), "2026-12-07T05:00:00.000Z", &ids, None, &[], None).unwrap();
     assert_eq!((&read["delegate"], &read["state"]), (&json!("aged"), &json!("open")));
@@ -149,11 +152,98 @@ fn a_storys_read_keeps_its_delegator() {
     assert_eq!(issue_read(&issue(&unassigned, &install()), "2026-12-07T05:00:00.000Z", &ids, None, &[], None).unwrap()["delegate"], json!(null));
 }
 
+// v4 answers a story under `entity`, its references nested: what blocks it is a link's subject
+// where the story is the object, and a list read in part says an unread link may block it.
+#[test]
+fn a_storys_v4_answer_reads_its_owners_state_and_blockers() {
+    let answer = json!({ "$schema": "s", "entity": {
+        "id": 7, "app_url": "https://app/7", "workflow_state": { "id": 400, "name": "Doing" }, "owners": { "entities": [{ "id": "agent" }], "total_items": 1 },
+        "story_links": { "entities": [
+            { "verb": "blocks", "subject": { "id": 3 }, "object": { "id": 7 } },
+            { "verb": "blocks", "subject": { "id": 7 }, "object": { "id": 9 } },
+            { "verb": "relates to", "subject": { "id": 4 }, "object": { "id": 7 } },
+            { "verb": "blocks", "subject": { "id": 3 }, "object": { "id": 7 } },
+        ], "total_items": 4 },
+    } });
+    let story = decode::<Entity<Story>>(answer, "story").unwrap().entity;
+    assert_eq!((story.workflow_state_id, story.owner_ids.as_slice(), story.blocked_by.as_slice(), story.more_links), (Some(400), &["agent".to_string()][..], &[3][..], false));
+    let partly = decode::<Story>(json!({ "id": 7, "story_links": { "entities": [], "total_items": 60 } }), "story").unwrap();
+    assert!(partly.more_links);
+    // A story read flat, or without its ID, is no story.
+    assert!(decode::<Entity<Story>>(json!({ "id": 7, "owner_ids": ["agent"] }), "story").is_err());
+}
+
+// A story's blocker reaches the machine by its own key, not as a Linear issue's.
+#[test]
+fn a_storys_blocker_is_sent_by_its_key() {
+    use crate::command::read::{Ids, issue_read};
+    let story: Story = serde_json::from_value(json!({ "id": 7, "app_url": "https://app/7", "workflow_state": { "id": 400 } })).unwrap();
+    let mut read = issue(&story, &install());
+    read.blockers.push(crate::request::Blocker { identifier: "sc-3".into(), url: "https://app/3".into(), state_type: StateType::Started, id: Some("shortcut:3".into()), updated_at: Some("2026-12-07T05:00:00.000Z".into()) });
+    let ids = Ids { viewer: "agent", owner: "owner-linear" };
+    let sent = issue_read(&read, "2026-12-07T05:00:00.000Z", &ids, None, &[], None).unwrap();
+    assert_eq!(sent["blockers"], json!([{ "id": "shortcut:3", "done": false, "updatedAt": "2026-12-07T05:00:00.000Z" }]));
+}
+
+// Only the owner's comment, not deleted, counts; one that mentions the agent or answers the
+// agent's comment opened a session of its own, which passes it on.
+#[test]
+fn a_storys_comment_is_the_owners_only_as_written() {
+    let install = install();
+    let comment = |author: &str, deleted: bool, mentioned: &[&str]| json!({
+        "id": 9, "author": { "id": author }, "deleted": deleted, "created_at": "2026-12-07T05:01:00Z", "story": { "id": 7 },
+        "mentioned_members": { "entities": mentioned.iter().map(|m| json!({ "id": m })).collect::<Vec<_>>() },
+    });
+    let agents = json!({ "id": 8, "author": { "id": "agent" }, "deleted": false });
+    let theirs = json!({ "id": 8, "author": { "id": "someone" }, "deleted": false });
+    let kind = |c: &serde_json::Value, parent: Option<&serde_json::Value>| story_comment_kind(c, parent, &install);
+    assert_eq!(kind(&comment("owner-member", false, &[]), None), CommentKind::Plain);
+    assert_eq!(kind(&comment("owner-member", false, &[]), Some(&theirs)), CommentKind::Plain);
+    assert_eq!(kind(&comment("owner-member", false, &["agent"]), None), CommentKind::Mention);
+    assert_eq!(kind(&comment("owner-member", false, &[]), Some(&agents)), CommentKind::Mention);
+    assert_eq!(kind(&comment("someone", false, &[]), None), CommentKind::Gone);
+    assert_eq!(kind(&comment("owner-member", true, &[]), None), CommentKind::Gone);
+    let ownerless = Install { owner_member_id: None, ..install.clone() };
+    assert_eq!(story_comment_kind(&comment("owner-member", false, &[]), None, &ownerless), CommentKind::Gone);
+}
+
+// A list of any other shape fails, never reads as an empty one.
+#[test]
+fn a_list_is_read_only_from_its_envelope() {
+    assert_eq!(listed(json!({ "entities": [1, 2], "next_page_url": "x" }), "l").unwrap(), [json!(1), json!(2)]);
+    assert_eq!(listed(json!({ "data": [], "next_cursor": null }), "l").unwrap(), Vec::<serde_json::Value>::new());
+    assert!(listed(json!([1]), "l").is_err());
+    assert!(listed(json!({ "entity": { "id": 1 } }), "l").is_err());
+}
+
+// Shortcut's priority field ranks as Linear's priorities do, by its values' order, whatever the
+// workspace names the field or its values.
+#[test]
+fn a_storys_priority_is_its_values_place() {
+    let fields: Vec<CustomField> = serde_json::from_value(json!([
+        { "id": "f-job", "name": "Job", "values": [{ "id": "v-job", "value": "x", "position": 0 }] },
+        { "id": "f-pri", "name": "Urgency", "canonical_name": "priority", "values": [
+            { "id": "v-low", "value": "Low", "position": 3 }, { "id": "v-top", "value": "Highest", "position": 0 },
+            { "id": "v-high", "value": "High", "position": 1 }, { "id": "v-med", "value": "Medium", "position": 2 }, { "id": "v-later", "value": "Later", "position": 4 },
+        ] },
+    ]))
+    .unwrap();
+    let with = |value: Option<&str>| {
+        let mut values = vec![json!({ "id": "v-job", "field": { "id": "f-job" } })];
+        values.extend(value.map(|v| json!({ "id": v, "field": { "id": "f-pri" } })));
+        let story: Story = serde_json::from_value(json!({ "id": 7, "custom_field_values": { "entities": values } })).unwrap();
+        priority(&story, &fields)
+    };
+    let ranks: Vec<u8> = [Some("v-top"), Some("v-high"), Some("v-med"), Some("v-low"), Some("v-later"), None].into_iter().map(with).collect();
+    assert_eq!(ranks, [1, 2, 3, 4, 4, 0]);
+    assert_eq!(priority(&serde_json::from_value(json!({ "id": 7 })).unwrap(), &fields[..1]), 0);
+}
+
 // A story's place is its custom fields' value IDs, as Shortcut sends them, which `repos`
 // routes it by.
 #[test]
 fn a_storys_custom_field_values_route_it() {
-    let story: Story = serde_json::from_value(json!({ "id": 7, "app_url": "https://app/7", "custom_fields": [{ "field_id": "f-job", "value_id": "v-maint", "value": "(SM2) Maintenance" }, { "field_id": "f-other", "value_id": "v-x" }] })).unwrap();
+    let story: Story = serde_json::from_value(json!({ "id": 7, "app_url": "https://app/7", "custom_field_values": { "entities": [{ "id": "v-maint", "field": { "id": "f-job" }, "value": "(SM2) Maintenance" }, { "id": "v-x", "field": { "id": "f-other" } }] } })).unwrap();
     let place = issue(&story, &install()).place;
     assert_eq!(place.values, ["v-maint", "v-x"]);
     let repos = crate::config::repo_map::RepoMap::from_config(Some(&json!({ "Site": { "values": ["v-maint"] } }))).unwrap();
@@ -166,7 +256,7 @@ fn a_storys_custom_field_values_route_it() {
 fn a_storys_end_and_start_go_by_its_role() {
     let install = install();
     let story = |state: u64, owners: &[&str], completed: Option<&str>| -> Story {
-        serde_json::from_value(json!({ "id": 7, "app_url": "https://app/7", "workflow_state_id": state, "owner_ids": owners, "completed_at": completed })).unwrap()
+        serde_json::from_value(json!({ "id": 7, "app_url": "https://app/7", "workflow_state": { "id": state }, "owners": { "entities": owners.iter().map(|o| json!({ "id": o })).collect::<Vec<_>>() }, "completed_at": completed })).unwrap()
     };
     assert_eq!(now(&story(400, &["agent"], None), &install), Some(IssueNow::Open));
     assert_eq!(now(&story(600, &["agent"], Some("2026-12-07T05:00:00Z")), &install), Some(IssueNow::Completed("2026-12-07T05:00:00.000Z".into())));

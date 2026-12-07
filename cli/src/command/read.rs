@@ -35,7 +35,7 @@ pub(super) fn read_issue(config: &Config, ports: &mut Ports, command: &Command) 
 
 pub(super) fn read_comment(ports: &mut Ports, command: &Command, comment_id: &Id) -> Result<Finished, Error> {
     // A gone comment's issue isn't read: the machine reads its state only for a plain one.
-    let Some(comment) = ports.tracker.comment(comment_id)? else {
+    let Some(comment) = ports.tracker.comment(&command.identifier, comment_id)? else {
         return Ok(Finished::ok(json!({ "comment": { "kind": "gone", "newestOwnerAt": null, "state": "open" } })));
     };
     if comment.issue_id.as_deref() != Some(command.issue_id.as_str()) {
@@ -123,7 +123,9 @@ pub fn issue_read(issue: &Issue, updated_at: &str, ids: &Ids, repo: Option<Strin
 }
 
 fn members<'b>(list: impl Iterator<Item = &'b crate::request::Blocker>, what: &str, triage: bool) -> Result<Vec<Value>, String> {
-    list.map(|b| match (b.id.as_deref().and_then(TrackedId::of_linear), &b.updated_at) {
+    // A story's member carries its key (`shortcut::read::blockers`), a Linear issue's its ID.
+    let key = |id: &str| TrackedId::parse(id).filter(|key| key.tracker().is_some()).or_else(|| TrackedId::of_linear(id));
+    list.map(|b| match (b.id.as_deref().and_then(key), &b.updated_at) {
         (Some(id), Some(at)) if triage => Ok(json!({ "id": id, "done": b.state_type.is_finished(), "triage": b.state_type == StateType::Triage, "updatedAt": at })),
         (Some(id), Some(at)) => Ok(json!({ "id": id, "done": b.state_type.is_finished(), "updatedAt": at })),
         _ => Err(format!("{what} was read without its ID or clock")),

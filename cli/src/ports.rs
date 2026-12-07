@@ -152,7 +152,8 @@ pub trait Tracker {
     fn session_issue(&self, session_id: &Id) -> Result<Option<String>, Error>;
     fn issue(&self, identifier: &IssueKey) -> Result<IssueFacts, Error>;
     // None when the comment is gone.
-    fn comment(&self, comment_id: &Id) -> Result<Option<CommentFacts>, Error>;
+    // On `issue`, which a story's comment is read through.
+    fn comment(&self, issue: &IssueKey, comment_id: &Id) -> Result<Option<CommentFacts>, Error>;
     // The thread of Tolkster's note `root`, without the replies' text: Err, inside, says why
     // it is no note's thread (`sessions::read_thread`).
     fn thread(&self, root: &Id) -> Result<Result<Thread, &'static str>, Error>;
