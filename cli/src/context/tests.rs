@@ -247,7 +247,7 @@ fn a_completed_issue_of_mine_starts_context_once_in_the_primary_checkout() {
     let ran = orca.world.borrow().ran.clone();
     assert!(ran.iter().any(|c| c.starts_with("[/src/tolkster] git ") && c.contains("fetch --quiet origin")) && ran.iter().any(|c| c.starts_with("[/src/tolkster] git log --first-parent")), "{ran:?}");
     let create = orca.world.borrow().opened_as_asked().into_iter().next().unwrap();
-    assert!(create.contains("--worktree id:r1::/src/tolkster --title TW-10 context --command claude \"Read the file "), "{create}");
+    assert!(create.contains("--worktree id:r1::/src/tolkster --title TW-10 context --command claude --disable-slash-commands \"Read the file"), "{create}");
     // One shell call for the brief's turn: the completed issue, then the related ones and the siblings.
     let reads = ["TW-10", "TW-11", "TW-12", "TW-9", "TW-20", "TW-23"].join(" ");
     assert!(create.contains(&format!("in full and, in the same turn, run tolkster issue show {reads} --comments as one shell call.")), "{create}");

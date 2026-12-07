@@ -138,7 +138,7 @@ fn a_worker_sets_itself_up_for_each_startup_case() {
             assert!(briefs.join(name).with_extension(if name.starts_with("TW") { "md" } else { "json" }).is_file(), "{test}: {name}");
         }
         let hooks = briefs.join("hooks.json").display().to_string();
-        assert_eq!(&ready.args[..4], ["--model", "claude-sonnet-5-5", "--effort", "high"], "{test}");
+        assert_eq!(&ready.args[..5], ["--disable-slash-commands", "--model", "claude-sonnet-5-5", "--effort", "high"], "{test}");
         assert!(ready.args.contains(&hooks) && ready.args.last().unwrap().starts_with(&format!("Read the file {}", briefs.join("TW-1.md").display())), "{test}: {:?}", ready.args);
         // Copilot's rule couldn't be read from a local origin: the worker starts all the same.
         assert!(ready.problems.iter().any(|p| p.contains("Copilot")), "{test}: {:?}", ready.problems);

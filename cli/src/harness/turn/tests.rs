@@ -8,8 +8,8 @@ fn a_turn_runs_in_auto_mode_and_resumes_only_a_saved_session() {
     // No MCP servers, and a flag after the config, which takes every word up to the next.
     assert_eq!(&args[..8], ["--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "-p", "--resume", "u1", "--permission-mode", "auto"]);
     assert_eq!(super::args("u1", false)[4], "--session-id");
-    // A turn stays warm: its input and output are stream-json, after the rest.
-    assert_eq!(&args[8..], ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]);
+    // A turn stays warm: its input and output are stream-json, after the rest, and no skills listing.
+    assert_eq!(&args[8..], ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--disable-slash-commands"]);
     // No tool list: what a turn may run is auto mode's and the brief's to say.
     assert!(!args.iter().any(|a| a.contains("Tools")), "{args:?}");
     let path = transcript(Path::new("C:/Users/sam/.claude"), Path::new("D:\\wt\\tolkster-conversations"), "u1");

@@ -9,8 +9,9 @@
 // file (`harness::args`) and keeps a folder's trust in `settings_file` (`harness::trust`), so
 // its events reach the hooks. `token_env`: the variable the owner's token goes in. `host`: its `host add` steps,
 // whose unattended check is how it blocks risky actions with no person to answer. `unattended`:
-// the flags a harness without `settings` always starts with, that skip its trust dialog and
-// start no MCP servers. `unmet` lists the unattended-safety requirements it lacks.
+// the flags that skip a harness without `settings`'s trust dialog and start no MCP servers.
+// `always`: the flags every launch starts with, whatever its settings, such as Claude's no skills
+// listing, which the briefs don't use. `unmet` lists the unattended-safety requirements it lacks.
 #[derive(Debug, PartialEq)]
 pub struct Harness {
     pub name: &'static str,
@@ -23,6 +24,7 @@ pub struct Harness {
     pub token_env: Option<&'static str>,
     pub host: Option<&'static HostSteps>,
     pub unattended: &'static [&'static str],
+    pub always: &'static [&'static str],
 }
 
 // Claude Code's program, which a conversation's turn runs too (`harness::turn`).
@@ -39,6 +41,7 @@ pub const CLAUDE: Harness = Harness {
     token_env: Some(TOKEN_ENV),
     host: Some(&HOST),
     unattended: &[],
+    always: &["--disable-slash-commands"],
 };
 
 // The harness of a rung that names none, and of a launch with no record.

@@ -116,7 +116,7 @@ pub fn action(action: &str, parameter: &str) -> String {
 }
 
 // The form the owner reads a worker's PR on its card in: `PR #<n>, <what>. Resume with:
-// <resume>`, the resume launched as the worker was. A launch that can't go on a command
+// <resume>`, the resume with the worker's harness, model and effort. A launch that can't go on a command
 // line leaves the resume out.
 pub fn pr(worker: &WorkerRecord, pr: u64, what: &str) -> String {
     match continued(Some(&worker.launch)) {

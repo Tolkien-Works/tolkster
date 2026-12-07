@@ -371,7 +371,7 @@ fn a_session_opens_in_the_primary_checkout_on_one_plain_line() {
     assert_eq!(written.len(), 1);
     assert_eq!(written[0].1, "the brief");
     let create = orca.world.borrow().opened_as_asked().into_iter().next().unwrap();
-    assert!(create.contains(&format!("--worktree id:r1::/src/tolkster --title TW-10 context --command claude \"{prompt}\"")), "{create}");
+    assert!(create.contains(&format!("--worktree id:r1::/src/tolkster --title TW-10 context --command claude --disable-slash-commands \"{prompt}\"")), "{create}");
     // A line that can't be typed as it is is never built, so nothing opens or is written.
     assert!(reading_prompt(Path::new("/briefs/$x/TW-10-context.md"), true, &[]).is_err());
     // A brief that can't be written opens nothing, where a terminal would open.

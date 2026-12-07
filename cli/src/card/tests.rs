@@ -42,7 +42,7 @@ fn a_command_runs_for_the_worker_its_launch_names() {
 fn a_pr_checkpoint_says_how_to_resume_as_the_worker_was_launched() {
     let launch = Launch::new(crate::harnesses::DEFAULT, "claude-opus-5-5", "medium");
     let worker = record("TW-1", "r1::D:/wt/tw-1", Some(launch));
-    assert_eq!(pr(&worker, 7, "auto-merge on"), "PR #7, auto-merge on. Resume with: claude --continue --model claude-opus-5-5 --effort medium");
+    assert_eq!(pr(&worker, 7, "auto-merge on"), "PR #7, auto-merge on. Resume with: claude --continue --disable-slash-commands --model claude-opus-5-5 --effort medium");
     // A launch that can't go on a command line leaves the resume out, never the checkpoint.
     let flagged = Launch::new(crate::harnesses::DEFAULT, "opus --dangerously-skip-permissions", "high");
     assert_eq!(pr(&record("TW-1", "r1::D:/wt/tw-1", Some(flagged)), 7, "merged"), "PR #7, merged.");
