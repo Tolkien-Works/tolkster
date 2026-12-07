@@ -1,7 +1,8 @@
 // Which Orca repo an issue's work runs in (`repo_for`), from the `repos` setting
 // (docs/setup.md, step 6). First match wins: the issue's project by an entry, then its team
 // by an entry's team default, then an Orca repo whose display name is the project's name. A
-// Shortcut story has none of these: its value in `shortcut.field` reaches an entry's `values`.
+// Shortcut story has none of these: any of its custom-field value IDs reaches an entry's
+// `values`, which `repo map` takes from `shortcut.field` alone.
 // The answer is always a configured or Orca-registered repo: no tracker's text names a path.
 
 use serde::Serialize;

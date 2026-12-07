@@ -73,11 +73,12 @@ pub fn map(agent: &Agent, rest: &[String]) -> Result<u8, Error> {
     if change.projects.is_empty() && change.teams.is_empty() && change.values.is_empty() && change.reviewers.is_none() && change.max_rounds.is_none() {
         return Err(Error::Usage("repo map needs --project, --team, --value, --reviewers or --max-rounds".into()));
     }
-    let field = files()?.string("/shortcut/field")?.map(|f| f.trim().to_string()).filter(|f| !f.is_empty());
-    if field.is_none() && !change.values.is_empty() {
-        return Err(Error::Usage("repo map --value needs \"shortcut.field\" in config.json: the custom field, by its name or ID, whose values route stories".into()));
-    }
     refuse_own_agent()?;
+    // Read only for --value, so a problem elsewhere in the settings never blocks a project map.
+    let field = match change.values.is_empty() {
+        true => None,
+        false => Some(files()?.string("/shortcut/field")?.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).ok_or_else(|| Error::Usage("repo map --value needs \"shortcut.field\" in config.json: the custom field, by its name or ID, whose values route stories".into()))?),
+    };
     let (_, repo) = find_repo(&repos(&mut run_command, None)?, Some(repo)).ok_or_else(|| Error::Failed(format!("Orca has no repo, or more than one, with the display name {repo}")))?;
     if !change.projects.is_empty() || !change.teams.is_empty() {
         let filter = match change.teams.as_slice() {
@@ -86,7 +87,7 @@ pub fn map(agent: &Agent, rest: &[String]) -> Result<u8, Error> {
         };
         (change.teams, change.known) = checked(&teams_with_projects(agent, filter)?, &change)?;
     }
-    if let Some(field) = field.filter(|_| !change.values.is_empty()) {
+    if let Some(field) = field {
         change.values = value_ids(&custom_fields(agent)?, &field, &change.values)?;
     }
     write(&config_file()?, &repo, Edit::Map, &change)
