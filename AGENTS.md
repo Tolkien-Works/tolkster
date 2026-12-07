@@ -25,7 +25,7 @@ ID (`…-tw-123`); follow-ups become issues.
 - A shape the CLI mirrors is a twin pinned through `test/contract.json`, never a shared
   file.
 - **Each kind of call has one home**: `http.rs`, `json.rs`,
-  `linear.rs` (each mutation once), `sessions/` (commands' reads), `orca.rs`, `gateway.rs` (budget waits, retries),
+  `linear.rs` (each mutation once), `shortcut.rs`, `sessions/` (commands' reads), `orca.rs`, `gateway.rs` (budget waits, retries),
   `git.rs`, `github.rs`, `wrangler.rs`, `harness.rs` (agent launches), `post.rs`, `request.rs` (a
   session, its issue, the owner check) and `state::holding` (a claim guarding an action).
 - `cli/briefs/` is compiled in: a change lands once `tolkster listen` has rebuilt

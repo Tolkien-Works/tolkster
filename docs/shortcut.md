@@ -22,8 +22,14 @@ triage, chains, blockers, priority and the rebuild are Linear's alone.
   stories: the owner unassigns and reassigns it.
 - **The install** is OAuth, for one workspace. `/oauth/shortcut/callback` trades the code
   for the tokens, which the relay keeps and alone refreshes, one refresh at a time, keeping
-  any rotated refresh token. `/token`'s `for: "shortcut"` hands the access token,
-  workspace slug and agent's member ID to `listen` and worker hosts: no machine holds Shortcut's credentials.
+  any rotated refresh token. `/token`'s `for: "shortcut"` hands its access token, the
+  workspace's slug, both member IDs and `SHORTCUT_STATES` to `listen` and worker hosts
+  alike: no machine holds Shortcut's credentials or a copy of the mapping.
+- **The CLI** (`cli/src/shortcut.rs`) acts on a story through `Calls`, picked by the issue
+  key: a worker's own, or the one a command names. Activities go in the session's `turn`,
+  keyed by their ID, an action as a thought; a state moves to the one mapped to its role. The
+  hook's ticks keep a busy session from going stale. `listen` reads only Linear, so a story's
+  command ends `failed`.
 
 ## Settings
 
@@ -39,5 +45,6 @@ The Worker secrets are `ShortcutEnv`'s. Unset, the webhook and the install answe
   owner wrote it there, so an assignment counts only as the owner's session. The agent leaving
   `owners` is undelegation, whoever but the agent made it.
 - An event's `id` is its delivery ID, reused on Shortcut's retries, which the intake dedupes.
+- A story session's owner is `/token`'s `ownerMemberId` alone: without it, none is.
 - An install for any workspace but `SHORTCUT_WORKSPACE_ID` is refused, and the tokens never
   reach a log line.

@@ -27,8 +27,8 @@ Claude worker --> `tolkster messages` / `activity` --> the session in Linear, as
   watcher lists Orca when an agent's terminal exits or a job changes its worktrees,
   and every 60 s, for what no webhook can say. Nothing polls Linear or GitHub ([dispatching](dispatcher.md)).
 - **The `tolkster` CLI** (`cli/`, Rust) runs `listen`, and is the one way workers read
-  and write Linear, as the agent, on the app's token. Nothing needs a personal Linear
-  key. Commands reach the tracker (Linear) through the ports
+  and write their tracker, as the agent, on the app's token. Nothing needs a personal Linear
+  key. Commands reach the tracker, Linear or [Shortcut](shortcut.md), through the ports
   (`cli/src/ports.rs`, `tracker.rs`'s types), faked in tests; a subcommand's own reads stay in
   `sessions/`.
 

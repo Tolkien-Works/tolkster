@@ -7,7 +7,7 @@ const LAYERS: [&str; 10] = [
     "exec trace health gateway tracker",
     "config credential harnesses",
     "git orca github linear trade wrangler cloudflare state",
-    "machine request issues sessions issue_state voice hosts offline allowlist timing",
+    "machine request issues sessions shortcut issue_state voice hosts offline allowlist timing",
     "runtime ports post",
     "harness hook card brief review review_pass coauthor prebuilt update onboard watch",
     "executor reap converse context triage setup recipe panel",
