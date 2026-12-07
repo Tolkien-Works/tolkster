@@ -182,8 +182,9 @@ pub struct Reaped {
     tried: usize,
 }
 
-// Reaps from the worktrees Orca listed, each on the rule GitHub and Linear give it. Only
-// asking Linear or listing the terminals can fail the whole run.
+// Reaps from the worktrees Orca listed, each on the rule GitHub and the tracker give it. Only
+// asking Linear, Shortcut's spent budget or outage, or listing the terminals can fail the
+// whole run.
 pub fn reap(orca: &mut dyn Orca, prs: &mut Prs, forget: &mut Forget, worktrees: &[Worktree], mut tolksters: impl FnMut(&[IssueKey]) -> Result<Tolksters, Error>, dry_run: bool) -> Result<Reaped, Error> {
     let linked = candidates(worktrees);
     if linked.is_empty() {
