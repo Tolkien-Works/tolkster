@@ -43,6 +43,13 @@ pub fn github_app(agent: &Agent, files: &Files) -> Result<Value, Error> {
     trade(agent, files, &bearer(files)?, json!({ "for": "githubApp" }))
 }
 
+// The Shortcut install as the Worker hands it out (docs/shortcut.md): the access token, the
+// workspace's slug, the agent's and the owner's member IDs and the owner's states. The Worker
+// alone holds its refresh token, so the `listen` host asks for it as a worker host does.
+pub fn shortcut(agent: &Agent, files: &Files) -> Result<Value, Error> {
+    trade(agent, files, &bearer(files)?, json!({ "for": "shortcut" }))
+}
+
 // The names of the secrets the Worker hands out that it lacks.
 pub fn missing(agent: &Agent, files: &Files) -> Result<Vec<String>, Error> {
     names(&trade(agent, files, &bearer(files)?, json!({ "for": "missing" }))?).ok_or_else(|| Error::Failed("the Worker didn't say which secrets it lacks".into()))

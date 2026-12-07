@@ -10,7 +10,10 @@ use crate::error::Error;
 use crate::issue_state::{self, Started};
 use crate::linear::{self, Reply, with_token};
 use crate::tracker::{ActivityInput, CreatedIssue, IssueInput, IssueRef, PlanInput, Relation, Review, StateType};
-use crate::plain::{CommandId, Id, IssueKey};
+use crate::card;
+use crate::config::{files, owner};
+use crate::plain::{self, CommandId, Id, IssueKey};
+use crate::shortcut::{self, Role};
 use crate::ports::{Begun, Calls, Candidate, CommentFacts, IssueFacts, Machines, Reaped, Tracker, TriageQueue, comment_facts};
 use crate::post;
 use crate::request::{Issue, Session, Thread};
@@ -150,6 +153,117 @@ impl Calls for Linear<'_> {
     fn guarded_update(&self, issue_id: &str, decide: &mut dyn FnMut(StateType) -> Result<Option<IssueInput>, Error>) -> Result<bool, Error> {
         as_app!(self.0, token => issue_state::guarded_update(self.0, token, issue_id, |current| Ok(decide(current.state_type)?.as_ref().map(linear::issue_input))))
     }
+}
+
+// Shortcut as the agent app, on the install's token the Worker hands out (shortcut.rs): what a
+// worker's commands on a story post and write through. An issue is a story by its number; what
+// is Linear's alone (filing, relations, labels, uploads, editing a comment) is refused.
+pub struct Shortcut<'a>(pub &'a Agent);
+
+fn linear_only(what: &str) -> Error {
+    Error::Usage(format!("{what} is Linear's alone: a Shortcut story has none"))
+}
+
+impl Calls for Shortcut<'_> {
+    fn post(&self, input: &ActivityInput) -> Result<String, Error> {
+        shortcut::post(self.0, input)
+    }
+    fn post_all(&self, inputs: &[&ActivityInput]) -> Result<(), Error> {
+        inputs.iter().try_for_each(|input| shortcut::post(self.0, input).map(drop))
+    }
+    // An activity's ID is Shortcut's own, never Tolkster's, but its idempotency key is the ID
+    // Tolkster chose: posting it again posts nothing more, so none counts as held.
+    fn activity_held(&self, _: &str) -> Result<bool, Error> {
+        Ok(false)
+    }
+    fn activities_held(&self, ids: &[String]) -> Result<Vec<bool>, Error> {
+        Ok(vec![false; ids.len()])
+    }
+    fn comment_held(&self, _: &str) -> Result<bool, Error> {
+        Ok(false)
+    }
+    fn set_plan(&self, input: &PlanInput) -> Result<(), Error> {
+        shortcut::set_plan(self.0, input)
+    }
+    fn add_link(&self, session_id: &str, label: &str, url: &str) -> Result<(), Error> {
+        shortcut::add_link(self.0, session_id, label, url)
+    }
+    fn session(&self, session_id: &str, records: Option<&State>, what: Read) -> Result<Session, Error> {
+        shortcut::read::read_session(self.0, session_id, records, what, &owner(&files()?)?)
+    }
+    fn comment(&self, issue_id: &str, parent: Option<&str>, body: &str, id: Option<&str>) -> Result<Reply, Error> {
+        shortcut::comment(self.0, issue_id, parent, body, id)
+    }
+    fn edit_comment(&self, _: &str, _: &str) -> Result<(), Error> {
+        Err(linear_only("editing a comment"))
+    }
+    fn issue_ref(&self, id: &str) -> Result<IssueRef, Error> {
+        let story = shortcut::story(self.0, id)?;
+        Ok(IssueRef { id: story.id.to_string(), identifier: format!("sc-{}", story.id) })
+    }
+    fn create_issue(&self, _: &IssueInput) -> Result<CreatedIssue, Error> {
+        Err(linear_only("filing an issue"))
+    }
+    fn update_issue(&self, issue_id: &str, input: &IssueInput) -> Result<(), Error> {
+        shortcut::update_story(self.0, issue_id, &shortcut::story_change(input)?)
+    }
+    fn relate(&self, _: Relation, _: &str, _: &str) -> Result<(), Error> {
+        Err(linear_only("a relation"))
+    }
+    fn unrelate(&self, _: &str) -> Result<(), Error> {
+        Err(linear_only("a relation"))
+    }
+    fn create_label(&self, _: &str, _: Option<&str>, _: bool, _: Option<&str>) -> Result<String, Error> {
+        Err(linear_only("a label"))
+    }
+    fn download(&self, _: &str, _: u64) -> Result<(String, Vec<u8>), Error> {
+        Err(linear_only("an upload"))
+    }
+    // Moved to review from any state before it the owner mapped; a state not in the mapping
+    // is left, as its place is unknown.
+    fn in_review(&self, issue_id: &str) -> Result<Review, Error> {
+        let before = |role: Option<Role>| matches!(role, Some(Role::Backlog | Role::Unstarted | Role::Started));
+        Ok(match shortcut::move_story(self.0, issue_id, Role::Review, before)? {
+            Some(true) => Review::Moved,
+            Some(false) => Review::Unchanged,
+            None => Review::NoReviewState,
+        })
+    }
+    fn complete(&self, issue_id: &str) -> Result<bool, Error> {
+        let unfinished = |role: Option<Role>| !matches!(role, Some(Role::Completed | Role::Canceled));
+        Ok(shortcut::move_story(self.0, issue_id, Role::Completed, unfinished)?.unwrap_or(false))
+    }
+    fn guarded_update(&self, issue_id: &str, decide: &mut dyn FnMut(StateType) -> Result<Option<IssueInput>, Error>) -> Result<bool, Error> {
+        let install = shortcut::install(self.0, None)?;
+        let story = shortcut::story(self.0, issue_id)?;
+        let Some(input) = decide(shortcut::state_type(&story, &install))? else { return Ok(false) };
+        self.update_issue(issue_id, &input).map(|()| true)
+    }
+}
+
+// The tracker a worker's command acts on: its own issue's, by the key its launch put in its
+// environment (card::launched), else Linear, as the owner's checkout and a conversation's turn
+// act there.
+pub fn worker_tracker() -> plain::Tracker {
+    card::launched().and_then(|worker| IssueKey::parse(&worker.issue)).map_or(plain::Tracker::Linear, |key| key.tracker())
+}
+
+// What a command posts and writes through, on `tracker`.
+pub fn calls_on(agent: &Agent, tracker: plain::Tracker) -> Box<dyn Calls + '_> {
+    match tracker {
+        plain::Tracker::Linear => Box::new(Linear(agent)),
+        plain::Tracker::Shortcut => Box::new(Shortcut(agent)),
+    }
+}
+
+// A worker's command's, on its own issue's tracker.
+pub fn calls(agent: &Agent) -> Box<dyn Calls + '_> {
+    calls_on(agent, worker_tracker())
+}
+
+// The story an issue's ID names, when it is one: `sc-<n>`, in any case.
+pub fn story_of(id: &str) -> Option<IssueKey> {
+    IssueKey::parse(id).filter(|key| key.tracker() == plain::Tracker::Shortcut)
 }
 
 // Linear as the app, with Tolkster's records the sessions' reads carry, and the claims a

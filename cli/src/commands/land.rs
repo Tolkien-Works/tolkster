@@ -4,7 +4,7 @@
 use serde_json::json;
 use ureq::Agent;
 
-use crate::live::Linear;
+use crate::live::{Linear, worker_tracker};
 use crate::ports::Calls;
 use crate::args::{self, Kind, parse};
 use crate::cli::{logged, nothing_to_do, print_exit, read_body};
@@ -16,7 +16,7 @@ use crate::exec::{Run, run_command};
 use crate::git::{self, Push, Rebased};
 use crate::machine;
 use crate::orca::{self, origin_repo};
-use crate::plain::{BranchName, IssueKey, Sha};
+use crate::plain::{BranchName, IssueKey, Sha, Tracker};
 use crate::config::repo_map::Land;
 use crate::sessions::manual_merge;
 use crate::state::State;
@@ -36,6 +36,9 @@ const CONFLICTS: u8 = 7;
 // nothing and makes each of them again.
 pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let parsed = parse(argv, OPTIONS, false)?;
+    if worker_tracker() == Tracker::Shortcut {
+        return Err(Error::Usage("land is for a Linear issue: a story's work goes in a PR".into()));
+    }
     let value = |name| parsed.non_empty(name);
     let (Some(session_id), Some(title), Some(body_file)) = (value("session"), value("title"), value("body-file")) else {
         return Err(Error::Usage("land needs --session, --title and --body-file".into()));

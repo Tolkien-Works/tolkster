@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ShortcutObserverPayload, ShortcutSessionEventPayload } from "@shortcut/client/webhooks";
 import { ShortcutOAuthError, type ShortcutOAuthTokens } from "@shortcut/client/v4";
-import { fromShortcutSession, fromStoryChanges, stateMap, storyChanges } from "../src/worker/shortcut/events.ts";
+import { fromShortcutSession, fromStoryChanges, STATE_ROLES, stateMap, storyChanges } from "../src/worker/shortcut/events.ts";
+import contract from "./contract.json" with { type: "json" };
 import { CODE_MAX, freshTokens, type Kept, REFRESH_BEFORE_MS, TOKENS } from "../src/worker/shortcut/token.ts";
 
 const OWNER = "5f0c0000-0000-4000-8000-000000000001";
@@ -135,4 +136,8 @@ test("a refused refresh token reads as no install; any other failure throws and 
 test("an install's code of a real length fits the bound", () => {
   // A real install's code was 832 characters, and the bound must not refuse one.
   assert.ok(`AQICAHg${"A".repeat(825)}`.length <= CODE_MAX);
+});
+
+test("the state roles are the CLI's, as the contract pins them", () => {
+  assert.deepEqual([...STATE_ROLES], contract.enums.shortcutStateRoles);
 });

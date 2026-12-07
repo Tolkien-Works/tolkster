@@ -9,6 +9,7 @@ import { codeShaped, credentialShaped } from "./hosts.ts";
 import { linear, type LinearEnv } from "./linear/ingress.ts";
 import { appToken, HANDED_LEFT_MS } from "./linear/token.ts";
 import { installed, shortcut, type ShortcutEnv } from "./shortcut/ingress.ts";
+import { stateMap } from "./shortcut/events.ts";
 import { type Answer, APP_KEY, APP_SECRETS, appRecord, type GitHubApp, forHosts, installationToken, isPurpose } from "./mint.ts";
 
 export { Relay } from "./relay.ts";
@@ -197,7 +198,10 @@ async function token(request: Request, env: Env, trail: Fields): Promise<Respons
   if (kind === "shortcut") {
     const tokens = env.SHORTCUT_CLIENT_ID && env.SHORTCUT_CLIENT_SECRET ? await ownerRelay(env).shortcutToken() : null;
     if (tokens === null) return refuse(trail, 409, "not_installed", "Shortcut isn't installed");
-    return json({ token: tokens.access_token, expiresAt: tokens.access_token_expires_at, slug: tokens.workspace2_slug, memberId: tokens.permission_id });
+    // The owner's member ID and the states' roles too, so `tolkster` checks a session's owner and
+    // moves a story by the one mapping, never a copy of its own.
+    const states = Object.fromEntries(stateMap(env.SHORTCUT_STATES));
+    return json({ token: tokens.access_token, expiresAt: tokens.access_token_expires_at, slug: tokens.workspace2_slug, memberId: tokens.permission_id, ownerMemberId: env.SHORTCUT_OWNER_MEMBER_ID ?? null, states });
   }
   const lacking = NEEDS[kind as keyof typeof NEEDS].filter((name) => !env[name]);
   if (lacking.length > 0) {

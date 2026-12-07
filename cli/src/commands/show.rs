@@ -8,7 +8,10 @@ use ureq::Agent;
 
 use crate::args::{Kind, parse};
 use crate::cli::print_exit;
+use crate::config::{files, owner};
 use crate::error::Error;
+use crate::live::story_of;
+use crate::shortcut;
 use crate::issues::{RELATIONS, Relations};
 use crate::json::{decode_ref, nodes};
 use crate::sessions::shown::Show;
@@ -28,11 +31,18 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         return Err(Error::Usage("issue show needs an issue's ID".into()));
     }
     let (comments, children, attachments, images) = (parsed.flag("comments"), parsed.flag("children"), parsed.flag("attachments"), parsed.flag("images"));
+    // Images are Linear's uploads, fetched on its token: never for a story's text to name.
+    if images && ids.iter().any(|id| story_of(id).is_some()) {
+        return Err(Error::Usage("--images is for Linear issues: a story's images aren't fetched".into()));
+    }
     let show = Show::new(comments, children, attachments);
     let mut reads = at_once(ids.iter().map(|id| {
         let show = &show;
         move || -> Result<Value, Error> {
-            let issue = show.read(agent, id)?.ok_or_else(|| Error::Failed(format!("no issue {id}")))?;
+            let issue = match story_of(id) {
+                Some(story) => shortcut::read::story_shown(agent, story.as_str(), comments, &owner(&files()?)?)?,
+                None => show.read(agent, id)?.ok_or_else(|| Error::Failed(format!("no issue {id}")))?,
+            };
             let mut out = render(&issue, comments, children, attachments)?;
             if images {
                 out["images"] = Value::Array(crate::commands::images::fetch(agent, &issue)?);

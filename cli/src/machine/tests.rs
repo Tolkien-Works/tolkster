@@ -142,8 +142,11 @@ fn the_contract_fixture_has_each_report_as_this_writes_it() {
     assert_eq!(line(terminal_closed_line("term_2", 7)), reports[13]);
     assert_eq!(without_op(turn_idle("s-2", "term_2", "2026-09-26T01:03:00.000Z").unwrap()), reports[18]);
     assert_eq!(without_op(landed("0a1b-2c", "s-1", "2878d3d000000000000000000000000000000000").unwrap()), reports[19]);
-    assert_eq!(without_op(merge_asked("0a1b-2c", "s-1", 7).unwrap()), reports[21]);
-    assert_eq!(merge_asked("0a1b-2c", "s-1", 0), None);
+    assert_eq!(without_op(merge_asked(Tracker::Linear, "0a1b-2c", "s-1", 7).unwrap()), reports[21]);
+    assert_eq!(merge_asked(Tracker::Linear, "0a1b-2c", "s-1", 0), None);
+    // A story's is named by its own key, never a Linear one.
+    assert_eq!(merge_asked(Tracker::Shortcut, "12", "s-1", 7).unwrap()["issueId"], "shortcut:12");
+    assert_eq!(merge_asked(Tracker::Shortcut, "x/1", "s-1", 7), None);
     let start = parse_command(c["commands"].as_array().unwrap().iter().find(|c| c["kind"] == "startTriage").unwrap()).unwrap().unwrap();
     assert_eq!(line(result_line(&start, &Finished::ok(json!({ "session": { "id": "s-3", "terminal": "term_2", "issues": ["TW-1", "TW-2"] }, "waiting": ["linear:0a1b2c3d-0000-4000-8000-000000000002"] })))), reports[14]);
     assert_eq!(without_op(agent_state(Observed::AgentIdle, &"r1::D:/wt/tw-1".into(), "2026-09-26T01:05:00.000Z", 2000).unwrap()), reports[12]);

@@ -8,8 +8,7 @@ use serde::Serialize;
 use serde_json::json;
 use ureq::Agent;
 
-use crate::live::Linear;
-use crate::ports::Calls;
+use crate::live::{calls, worker_tracker};
 use crate::args::{self, Kind, Parsed, parse};
 use crate::cli::{logged, print_exit, print_json, read_body};
 use crate::time::{instant, iso, now_secs};
@@ -87,7 +86,7 @@ pub fn create(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     // a retry doesn't post it again. It never stops the PR, as the link below doesn't.
     if let (Some((action, parameter)), Some((session_id, _))) = (verdict, &session) {
         let key = format!("review {} {action} {parameter}", session_id.to_ascii_lowercase());
-        if post_once(&Linear(agent), &key, ActivityInput::action(session_id, action, &parameter)).is_err() {
+        if post_once(&*calls(agent), &key, ActivityInput::action(session_id, action, &parameter)).is_err() {
             eprintln!("the review's verdict wasn't posted in session {session_id}");
         }
     }
@@ -107,7 +106,7 @@ pub fn create(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         auto_merge_outcome(on, &mut || match &session {
             // The machine holds the issue's PR by its number in the checkout's own repo.
             Some(_) if parsed.non_empty("repo").is_some() => Err(Error::Usage("with --repo the merge can't be asked for: the session's issue holds the checkout's own repo's PR".into())),
-            Some((session_id, issue_id)) => State::open(agent, &files()?)?.reported(Some(merge_asked(issue_id, session_id, opened.number).ok_or_else(|| Error::Failed("a merge's report of the wrong shape".into()))?)),
+            Some((session_id, issue_id)) => State::open(agent, &files()?)?.reported(Some(merge_asked(worker_tracker(), issue_id, session_id, opened.number).ok_or_else(|| Error::Failed("a merge's report of the wrong shape".into()))?)),
             None => Err(Error::Usage("without --session the merge can't be asked for".into())),
         })
     });
@@ -349,7 +348,7 @@ pub fn review_pass(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let Some(session) = session else { return Ok(0) };
     // The decision is printed: nothing after it fails the command.
     for note in [decision.sized_note(), decision.note()].into_iter().flatten() {
-        logged(send(&Linear(agent), &ActivityInput::text(&session, ActivityType::Thought, &note, false)), "couldn't post how the review was decided");
+        logged(send(&*calls(agent), &ActivityInput::text(&session, ActivityType::Thought, &note, false)), "couldn't post how the review was decided");
     }
     Ok(0)
 }
@@ -362,7 +361,7 @@ fn deep_review_estimate() -> Result<Size, Error> {
 // The size of the session's issue as Linear has it now. None when it has none, or the read
 // failed: the review then goes by the claim's, the no-estimate row.
 fn sized_now(agent: &Agent, session_id: &str) -> Option<Size> {
-    let session = Linear(agent).session(session_id, None, sessions::Read::Owner);
+    let session = calls(agent).session(session_id, None, sessions::Read::Owner);
     logged(session, "couldn't read the issue's estimate, so the review goes by the claim's")?.issue.and_then(|issue| issue.size())
 }
 
