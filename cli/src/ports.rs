@@ -10,8 +10,8 @@
 // too. What any command does there as the app, posting and writing, goes through `Calls`;
 // the reads only one subcommand makes stay in `sessions/`, and `listen`'s work off the command
 // lanes fakes only the seam one decision needs (`context::Comments`, `offline::Issues`). Linear
-// implements each tracker trait, and Shortcut `Calls`, for a worker's commands on a story
-// (live.rs); Linear's own setup (`setup`, `init`, `doctor`) reads it directly.
+// and Shortcut each implement both tracker traits, picked by the issue's key (live.rs); Linear's
+// own setup (`setup`, `init`, `doctor`) reads it directly.
 //
 // The checks on what a command may act on (a session, comment, thread or worktree of its own
 // issue) stay with the command: no port makes one, or skips one.
