@@ -308,3 +308,11 @@ fn the_baseline_is_the_later_of_creation_and_the_last_description_edit() {
     // An edit can't be earlier than the creation, but the creation wins if one seems so.
     assert_eq!(baseline(&at(3), &[at(1)]), at(3));
 }
+
+// A story's worker opens a PR even where its repo lands direct: `tolkster land` refuses a story.
+#[test]
+fn a_story_lands_by_pr() {
+    assert_eq!(lands(&"TW-1".into(), Land::Direct), Land::Direct);
+    assert_eq!(lands(&"sc-1".into(), Land::Direct), Land::Pr);
+    assert_eq!(lands(&"SC-1".into(), Land::Pr), Land::Pr);
+}
