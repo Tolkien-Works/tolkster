@@ -971,6 +971,9 @@ test("a comment's line that landed covers the owner's comments up to the time it
   assert.equal(apply(s, result(`${ISSUE}.1`, "ok")).store.facts.commentTold, T1);
   assert.equal(apply(s, result(`${ISSUE}.1`, "held")).store.facts.commentTold, null);
   assert.deepEqual(parseEvent({ kind: "ownerCommented", id: "d1", issue: ISSUE, comment: C, at: T1 }), { kind: "ownerCommented", id: "d1", issue: ISSUE, comment: C, at: T1 });
+  // A Shortcut story's comment is its number; nothing else passes.
+  assert.equal((parseEvent({ kind: "ownerCommented", id: "d1", issue: "shortcut:42", comment: "901", at: T1 }) as { comment: string }).comment, "901");
+  for (const comment of ["0", "9-1", "c1", "1".repeat(17)]) assert.throws(() => parseEvent({ kind: "ownerCommented", id: "d1", issue: "shortcut:42", comment, at: T1 }), Invalid);
 });
 
 test("a mention whose session arrives after its comment's read is told only as the session's request", () => {

@@ -28,6 +28,9 @@ export const TERMINAL = /^(?:(?!-)[A-Za-z0-9_.-]{1,64}@)?(?!-)[A-Za-z0-9_:-]{1,1
 // A delivery ID: Linear's, GitHub's, or listen's for an observation or a report.
 const EVENT_ID = /^[A-Za-z0-9_.:@-]{1,128}$/;
 
+// A comment's ID: a Linear comment's UUID, or a Shortcut story's comment's number.
+const COMMENT = new RegExp(String.raw`^(?:${UUID.source.slice(1, -1)}|[1-9][0-9]{0,15})$`);
+
 const BY: readonly DelegatedBy[] = ["owner", "chain", "other", null];
 // Only a read says `unknown`, `aged` or `created`.
 const READ_BY: readonly DelegatedBy[] = [...BY, "unknown", "aged", "created"];
@@ -61,7 +64,7 @@ export function parseEvent(value: unknown): Event {
     case "prReviewed":
       return { ...base, kind: e.kind, pr: pr(), sha: e.sha === null ? null : str(e.sha, HEAD, "sha"), reviewer: bool(e.reviewer, "reviewer"), copilot: bool(e.copilot, "copilot"), at: at() };
     case "ownerCommented":
-      return { ...base, kind: e.kind, comment: str(e.comment, UUID, "comment"), at: at() };
+      return { ...base, kind: e.kind, comment: str(e.comment, COMMENT, "comment"), at: at() };
     case "checksCompleted":
       return { ...base, kind: e.kind, sha: str(e.sha, HEAD, "sha"), result: oneOf(e.result, CHECKS, "result"), at: at() };
     case "prMerged":

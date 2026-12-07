@@ -86,3 +86,11 @@ export async function postActivity(tokens: Kept, sessionId: string, turn: number
     return false;
   }
 }
+
+// A story's newest comments, newest first: one page, which holds any a delivery is for.
+// Throws as the client does, so a delivery that can't be read is delivered again.
+export async function newestComments(tokens: Kept, story: number): Promise<unknown[]> {
+  const client = new ShortcutV4Client({ token: tokens.access_token, timeoutMs: 8000 });
+  const page = await client.workspace(tokens.workspace2_slug).listStoryComments(story, { fields: "id,author,deleted,created_at", order_dir: "desc", limit: 25 });
+  return Array.isArray(page?.entities) ? page.entities : [];
+}

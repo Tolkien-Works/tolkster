@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ShortcutObserverPayload, ShortcutSessionEventPayload } from "@shortcut/client/webhooks";
 import { ShortcutOAuthError, type ShortcutOAuthTokens } from "@shortcut/client/v4";
-import { fromShortcutSession, fromStoryChanges, STATE_ROLES, stateMap, storyChanges } from "../src/worker/shortcut/events.ts";
+import { fromShortcutSession, fromStoryChanges, fromStoryComments, STATE_ROLES, stateMap, storyChanges } from "../src/worker/shortcut/events.ts";
 import contract from "./contract.json" with { type: "json" };
 import { CODE_MAX, freshTokens, type Kept, REFRESH_BEFORE_MS, TOKENS } from "../src/worker/shortcut/token.ts";
 
@@ -67,7 +67,7 @@ function observer(actions: unknown[]): ShortcutObserverPayload {
   return { id: DELIVERY, version: "v2", timestamp: "2026-12-07T01:00:00.000Z", actor: { displayable_name: "x", member_id: OWNER }, workspace2: { id: "w", url_slug: "s" }, installation_id: "i", actions } as unknown as ShortcutObserverPayload;
 }
 
-test("an observer delivery passes on only a story's owners or state change", () => {
+test("an observer delivery passes on only a story's owners or state change, or a possible comment", () => {
   const changes = storyChanges(observer([
     { action: "update", id: 42, entity_type: "story", changes: [{ attribute: "owners", adds: [AGENT], removes: [] }] },
     { action: "update", id: 43, entity_type: "story", changes: [{ attribute: "workflow_state", adds: [{ id: 500000010, entity_type: "workflow-state:slim" }], removes: [{ id: 500000009, entity_type: "workflow-state:slim" }] }] },
@@ -75,28 +75,48 @@ test("an observer delivery passes on only a story's owners or state change", () 
     { action: "update", id: 45, entity_type: "story" },
     { action: "update", id: 46, entity_type: "epic", changes: [{ attribute: "owners", adds: [AGENT], removes: [] }] },
     { action: "create", id: 47, entity_type: "story", changes: [{ attribute: "owners", adds: [AGENT], removes: [] }] },
+    { action: "update", id: 48, entity_type: "story", changes: [] },
   ]));
+  // An empty diff is an untracked change, a comment among them; a missing one may hold one too.
   assert.deepEqual(changes, [
-    { story: 42, ownersAdded: [AGENT], ownersRemoved: [], stateId: null },
-    { story: 43, ownersAdded: [], ownersRemoved: [], stateId: "500000010" },
+    { story: 42, ownersAdded: [AGENT], ownersRemoved: [], stateId: null, commented: false },
+    { story: 43, ownersAdded: [], ownersRemoved: [], stateId: "500000010", commented: false },
+    { story: 45, ownersAdded: [], ownersRemoved: [], stateId: null, commented: true },
+    { story: 48, ownersAdded: [], ownersRemoved: [], stateId: null, commented: true },
   ]);
+});
+
+test("a story's comments count only as the owner's, undeleted, near the delivery's time", () => {
+  const at = "2026-12-07T01:00:00.000Z";
+  const comment = (id: unknown, author: string, created: string, deleted = false) => ({ id, author: { id: author }, deleted, created_at: created, text: "never read" });
+  const events = fromStoryComments([
+    comment(901, OWNER, "2026-12-07T00:59:58Z"),
+    comment(902, OTHER, "2026-12-07T00:59:59Z"),
+    comment(903, OWNER, "2026-12-07T00:59:59Z", true),
+    comment(904, OWNER, "2026-12-07T00:50:00Z"),
+    comment("x", OWNER, "2026-12-07T00:59:59Z"),
+    { id: 905, author: null, deleted: false, created_at: "2026-12-07T00:59:59Z" },
+  ], 42, DELIVERY, at, OWNER);
+  assert.deepEqual(events, [{ deliveryId: DELIVERY, kind: "ownerCommented", issueId: "shortcut:42", commentId: "901", at: "2026-12-07T00:59:58.000Z" }]);
+  // Without the owner's member ID, no one's counts.
+  assert.deepEqual(fromStoryComments([comment(901, OWNER, "2026-12-07T00:59:58Z")], 42, DELIVERY, at, ""), []);
 });
 
 test("the observer makes no delegation, undelegation anyone's but Tolkster's, and every mapped state change", () => {
   const states = stateMap(JSON.stringify({ "500000010": "completed", "500000011": "review", "1": "bogus" }));
-  const add = [{ story: 42, ownersAdded: [AGENT], ownersRemoved: [], stateId: null }];
-  const remove = [{ story: 42, ownersAdded: [], ownersRemoved: [AGENT], stateId: null }];
+  const add = [{ story: 42, ownersAdded: [AGENT], ownersRemoved: [], stateId: null, commented: false }];
+  const remove = [{ story: 42, ownersAdded: [], ownersRemoved: [AGENT], stateId: null, commented: false }];
   const at = "2026-12-07T01:00:00.000Z";
   const kinds = (events: ReturnType<typeof fromStoryChanges>) => events.map((e) => (e.kind === "delegateChanged" ? `${e.kind}:${e.delegated}:${e.by}` : e.kind));
   assert.deepEqual(kinds(fromStoryChanges(add, DELIVERY, at, OWNER, AGENT, states)), []);
   assert.deepEqual(kinds(fromStoryChanges(remove, DELIVERY, at, OTHER, AGENT, states)), ["delegateChanged:false:null"]);
   assert.deepEqual(kinds(fromStoryChanges(remove, DELIVERY, at, AGENT, AGENT, states)), []);
   // Tolkster's own move counts, as Linear's does.
-  const done = fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "500000010" }], DELIVERY, at, AGENT, AGENT, states);
+  const done = fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "500000010", commented: false }], DELIVERY, at, AGENT, AGENT, states);
   assert.deepEqual(done.map((e) => [e.kind, e.issueId, e.issue.state]), [["issueStateChanged", "shortcut:43", "completed"]]);
-  assert.equal(fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "500000011" }], DELIVERY, at, OTHER, AGENT, states)[0]?.issue.state, "started");
+  assert.equal(fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "500000011", commented: false }], DELIVERY, at, OTHER, AGENT, states)[0]?.issue.state, "started");
   // A state the owner didn't map makes no event, nor does a malformed map.
-  assert.deepEqual(fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "7" }], DELIVERY, at, OTHER, AGENT, states), []);
+  assert.deepEqual(fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "7", commented: false }], DELIVERY, at, OTHER, AGENT, states), []);
   assert.equal(stateMap("{").size, 0);
   assert.equal(states.has("1"), false);
 });
