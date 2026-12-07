@@ -2,7 +2,7 @@ import type { AgentSessionEventWebhookPayload } from "@linear/sdk/webhooks";
 import { ANY_IDENTIFIER, linearKey } from "../../shared/issue-key.ts";
 import { clearDelegateMadeBy, createActivity, LINEAR_ID, type WebhookType } from "../../shared/linear.ts";
 import { isFresh, SIGNATURE_HEADER, verifySignature } from "../../shared/signature.ts";
-import type { SessionEvent } from "../events.ts";
+import type { Ingress, SessionEvent } from "../events.ts";
 import { deliveryId, describe, error, type Fields, info, refuse, warn } from "../log.ts";
 import { ownerRelay as relay, type Relay } from "../relay.ts";
 import { unanswered, whyUnanswered } from "../unanswered.ts";
@@ -156,11 +156,11 @@ const INGEST_RETRY_MS = 2000;
 
 // Whether the relay took the event. The tracker has had its answer, so nothing delivers it again: a
 // failure is tried again here, which the intake's dedupe makes safe. Never throws. Shortcut's
-// adapter ingests its sessions through this too.
-export async function ingestSession(env: LinearEnv, event: SessionEvent, identifier: string | null, started: number): Promise<boolean> {
+// adapter ingests its sessions through this too, an assignment's after its delegation (`before`).
+export async function ingestSession(env: LinearEnv, event: SessionEvent, identifier: string | null, started: number, before: Ingress[] = []): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
     try {
-      await relay(env).ingest([event], identified(event.issueId, identifier));
+      await relay(env).ingest([...before, event], identified(event.issueId, identifier));
       info("relay_ingested", { sessionId: event.sessionId, kind: event.kind, attempt, durationMs: Date.now() - started });
       return true;
     } catch (thrown) {

@@ -217,6 +217,8 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
 
   // The Shortcut install's tokens (shortcut/token.ts), kept over any before them.
   async shortcutInstalled(tokens: Kept): Promise<void> {
+    // A refresh in flight would write over the install with the old grant's tokens.
+    await this.shortcutRefreshing?.catch(() => null);
     await this.ctx.storage.put(SHORTCUT_TOKENS, tokens);
     info("shortcut_installed", { workspaceId: tokens.workspace2_id });
   }
@@ -233,11 +235,12 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
   // An observer delivery's story changes (shortcut/events.ts), mapped with the agent's member ID
   // from the install and ingested: how many events it made. No install, no agent to tell
   // apart, so none. Throws as `ingest` does.
-  async shortcutObserved(changes: StoryChange[], delivery: string, at: string, actorMemberId: string | null, ownerMemberId: string, states: string): Promise<number> {
+  async shortcutObserved(changes: StoryChange[], delivery: string, at: string, actorMemberId: string | null, states: string): Promise<number> {
     const tokens = await this.ctx.storage.get<unknown>(SHORTCUT_TOKENS);
     if (!isKept(tokens)) return 0;
-    const events = fromStoryChanges(changes, delivery, at, actorMemberId, ownerMemberId, tokens.permission_id, stateMap(states));
-    for (const event of events) await this.ingest([event], { issueId: event.issueId, identifier: `sc-${event.issueId.slice("shortcut:".length)}` });
+    const events = fromStoryChanges(changes, delivery, at, actorMemberId, tokens.permission_id, stateMap(states));
+    for (const issueId of new Set(events.map((e) => e.issueId))) await this.remember(issueId, `sc-${issueId.slice("shortcut:".length)}`);
+    if (events.length > 0) await this.ingest(events, null);
     return events.length;
   }
 

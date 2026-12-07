@@ -48,8 +48,11 @@ export function shortcutTime(value: unknown): string | null {
   return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }
 
-// What a session event asks, once it is the owner's: the event and the turn to answer in.
-export type SessionAsk = { event: SessionEvent; turn: number };
+// What a session event asks, once it is the owner's: the event and the turn to answer in, and
+// for an assignment's session its delegation, at the session's own time. Shortcut opens a
+// session for each assignment, so the delegation rides on it, as Linear's is never later than
+// its session: an observer's would land on a story's older session, or decide the start again.
+export type SessionAsk = { event: SessionEvent; turn: number; delegation: IssueEvent | null };
 
 // A session event, as the owner's start, prompt or stop on a story: null for anyone else's,
 // and for anything not shaped as Shortcut documents it. A session's comment is Shortcut's
@@ -66,13 +69,15 @@ export function fromShortcutSession(payload: ShortcutSessionEventPayload, ownerM
   if (activity && activity.author_id !== ownerMemberId) return null;
   if (payload.type === "session.created") {
     const at = shortcutTime(session.created_at);
-    return at === null ? null : { event: { ...base, kind: "sessionStarted", at }, turn: session.turn };
+    if (at === null) return null;
+    const delegation: IssueEvent | null = sessionKind === "delegation" ? { deliveryId: payload.id, issueId: base.issueId, at, issue: { state: "unstarted", priority: null, parentId: null }, kind: "delegateChanged", delegated: true, by: "owner" } : null;
+    return { event: { ...base, kind: "sessionStarted", at }, turn: session.turn, delegation };
   }
   if (payload.type !== "session.prompted" || !activity) return null;
   const at = shortcutTime(activity.created_at);
   if (at === null || !Number.isSafeInteger(activity.turn)) return null;
-  if (activity.signal === "stop") return { event: { ...base, kind: "ownerStopped", at }, turn: activity.turn };
-  return activity.content?.type === "prompt" ? { event: { ...base, kind: "ownerPrompted", at }, turn: activity.turn } : null;
+  if (activity.signal === "stop") return { event: { ...base, kind: "ownerStopped", at }, turn: activity.turn, delegation: null };
+  return activity.content?.type === "prompt" ? { event: { ...base, kind: "ownerPrompted", at }, turn: activity.turn, delegation: null } : null;
 }
 
 // A story's change as the Worker passes it to the relay: IDs only.
@@ -107,21 +112,20 @@ function ids(values: ShortcutChangeValue[] | undefined): string[] {
 }
 
 // The machines' events from a delivery's story changes, as the relay maps them with the
-// agent's own member ID. Assignment is the agent joining a story's owners, and counts only
-// when the owner made it; leaving them is undelegation, whoever made it. A state change counts
-// only for a state the owner mapped. Tolkster's own writes are skipped by the actor.
-export function fromStoryChanges(changes: StoryChange[], deliveryId: string, at: string, actorMemberId: string | null, ownerMemberId: string, agentMemberId: string, states: StateMap): IssueEvent[] {
-  if (!WEBHOOK_DELIVERY.test(deliveryId) || !agentMemberId || actorMemberId === agentMemberId) return [];
+// agent's own member ID. The agent leaving a story's owners is undelegation, whoever but the
+// agent made it; joining them is the assigned session's (`fromShortcutSession`). A state
+// change counts only for a state the owner mapped, Tolkster's own moves included, as Linear's
+// are.
+export function fromStoryChanges(changes: StoryChange[], deliveryId: string, at: string, actorMemberId: string | null, agentMemberId: string, states: StateMap): IssueEvent[] {
+  if (!WEBHOOK_DELIVERY.test(deliveryId) || !agentMemberId) return [];
   const events: IssueEvent[] = [];
   for (const change of changes) {
     const role = change.stateId === null ? undefined : states.get(change.stateId);
     // An owners change alone says nothing of the state, which `delegateChanged` doesn't read.
     const issue = { state: role === undefined ? "unstarted" : role === "review" ? "started" : role, priority: null, parentId: null };
     const base = { deliveryId, issueId: shortcutKey(change.story), at, issue };
-    const added = change.ownersAdded.includes(agentMemberId);
-    const removed = change.ownersRemoved.includes(agentMemberId);
-    if (added && !removed && ownerMemberId !== "" && actorMemberId === ownerMemberId) events.push({ ...base, kind: "delegateChanged", delegated: true, by: "owner" });
-    if (removed && !added) events.push({ ...base, kind: "delegateChanged", delegated: false, by: null });
+    const removed = change.ownersRemoved.includes(agentMemberId) && !change.ownersAdded.includes(agentMemberId);
+    if (removed && actorMemberId !== agentMemberId) events.push({ ...base, kind: "delegateChanged", delegated: false, by: null });
     if (role !== undefined) events.push({ ...base, kind: "issueStateChanged", from: null });
   }
   return events;

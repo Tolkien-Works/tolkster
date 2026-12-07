@@ -1,9 +1,11 @@
 import { ShortcutWebhookClient, ShortcutWebhookError, type ShortcutObserverPayload, type ShortcutSessionEventPayload, type ShortcutVerifiedDelivery } from "@shortcut/client/webhooks";
 import { phrase } from "../../shared/voice.ts";
-import { describe, error, type Fields, info, refuse, warn } from "../log.ts";
+import { deliveryId, describe, error, type Fields, info, refuse, warn } from "../log.ts";
+import type { IssueEvent, SessionEvent } from "../events.ts";
+import { unanswered, whyUnanswered } from "../unanswered.ts";
 import { ownerRelay as relay } from "../relay.ts";
 import { type LinearEnv, ingestSession, PRESENCE_DEADLINE_MS } from "../linear/ingress.ts";
-import { AWAY, NOT_OWNER } from "../linear/decide.ts";
+import { AWAY, NO_ISSUE, NOT_OWNER } from "../linear/decide.ts";
 import { fromShortcutSession, shortcutTime, storyChanges } from "./events.ts";
 import { isKept, kept, oauth, postActivity, type ShortcutApp } from "./token.ts";
 
@@ -55,31 +57,38 @@ export async function shortcut(request: Request, env: Env, ctx: ExecutionContext
 async function session(env: Env, payload: ShortcutSessionEventPayload, trail: Fields, ctx: ExecutionContext): Promise<Response> {
   const sessionId = payload.session?.id;
   trail.sessionId = typeof sessionId === "string" ? sessionId : null;
-  trail.deliveryId = payload.id;
+  trail.deliveryId = deliveryId(payload.id);
   const ask = fromShortcutSession(payload, env.SHORTCUT_OWNER_MEMBER_ID!);
   if (ask === null) {
     trail.decision = "ignored";
-    // Anyone else's session gets one answer, so it doesn't wait on Tolkster.
-    if (payload.type === "session.created" && typeof sessionId === "string" && payload.session.created_by !== env.SHORTCUT_OWNER_MEMBER_ID) {
-      trail.decision = "not_owner";
-      ctx.waitUntil(answer(env, sessionId, payload.session.turn, `refuse:${payload.id}`, "response", NOT_OWNER));
+    // Anyone else's session, and the owner's on an epic, gets one answer, so it doesn't wait on
+    // Tolkster. A session the agent opened itself gets none.
+    const s = payload.session;
+    if (payload.type === "session.created" && typeof sessionId === "string" && s.created_by !== s.agent_member_id) {
+      const owners = s.created_by === env.SHORTCUT_OWNER_MEMBER_ID;
+      if (!owners || s.entity_type !== "story") {
+        trail.decision = owners ? "no_issue" : "not_owner";
+        ctx.waitUntil(answer(env, sessionId, s.turn, `refuse:${payload.id}`, "response", owners ? NO_ISSUE : NOT_OWNER));
+      }
     }
     return new Response(null, { status: 200 });
   }
-  const { event, turn } = ask;
+  const { event, turn, delegation } = ask;
   trail.decision = event.kind;
-  ctx.waitUntil(act(env, event, turn));
+  ctx.waitUntil(act(env, event, turn, delegation));
   return new Response(null, { status: 200 });
 }
 
-async function act(env: Env, event: Parameters<typeof ingestSession>[1], turn: number): Promise<void> {
+async function act(env: Env, event: SessionEvent, turn: number, delegation: IssueEvent | null): Promise<void> {
   const started = Date.now();
   const listening = await Promise.race([relay(env).listening().catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), PRESENCE_DEADLINE_MS))]);
   const away = listening === false;
   const said = away ? AWAY : phrase(event.kind === "ownerStopped" ? "stopping" : event.kind === "sessionStarted" && event.sessionKind === "delegation" ? "acknowledging" : "heard");
   const posted = await answer(env, event.sessionId, turn, `ack:${event.deliveryId}`, away ? "response" : "thought", said);
   const identifier = `sc-${event.issueId.slice("shortcut:".length)}`;
-  const ingested = await ingestSession(env, event, identifier, started);
+  const ingested = await ingestSession(env, event, identifier, started, delegation === null ? [] : [delegation]);
+  const why = whyUnanswered({ request: true, mapped: true, posted, ingested });
+  if (why !== null) unanswered(event.sessionId, why, { decision: event.kind });
   if (ingested && posted && away && event.kind !== "ownerStopped") {
     try {
       await relay(env).acknowledgedAway(event.issueId, event.sessionId, event.at);
@@ -110,7 +119,7 @@ async function answer(env: Env, sessionId: string, turn: number, key: string, ty
 // it with the agent's member ID. Handed on before answering, so a relay that fails answers 503
 // for Shortcut to deliver it again, which the intake dedupes by the delivery's ID.
 async function observed(env: Env, payload: ShortcutObserverPayload, trail: Fields): Promise<Response> {
-  trail.deliveryId = payload.id;
+  trail.deliveryId = deliveryId(payload.id);
   const changes = storyChanges(payload);
   const at = shortcutTime(payload.timestamp);
   trail.stories = changes.length;
@@ -119,11 +128,11 @@ async function observed(env: Env, payload: ShortcutObserverPayload, trail: Field
     return new Response(null, { status: 200 });
   }
   try {
-    const events = await relay(env).shortcutObserved(changes, payload.id, at, payload.actor?.member_id ?? null, env.SHORTCUT_OWNER_MEMBER_ID!, env.SHORTCUT_STATES ?? "");
+    const events = await relay(env).shortcutObserved(changes, payload.id, at, payload.actor?.member_id ?? null, env.SHORTCUT_STATES ?? "");
     trail.events = events;
     trail.decision = events > 0 ? "intake" : "ignored";
   } catch (thrown) {
-    error("relay_failed", { deliveryId: payload.id, error: describe(thrown) });
+    error("relay_failed", { deliveryId: deliveryId(payload.id), error: describe(thrown) });
     return refuse(trail, 503, "relay_failed", "Relay unavailable");
   }
   return new Response(null, { status: 200 });

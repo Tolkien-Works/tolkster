@@ -38,8 +38,13 @@ function prompted(author: string, signal: string | null, createdBy = OWNER): Sho
 
 test("only the owner's session on a story starts work, as a delegation when assigned", () => {
   const started = fromShortcutSession(created(), OWNER);
-  assert.deepEqual(started, { event: { deliveryId: DELIVERY, sessionId: SESSION, issueId: "shortcut:42", trust: "owner", sessionKind: "delegation", commentId: null, kind: "sessionStarted", at: "2026-12-07T01:02:03.000Z" }, turn: 1 });
-  assert.equal(fromShortcutSession(created({ trigger: "mentioned" }), OWNER)?.event.sessionKind, "mention");
+  assert.deepEqual(started?.event, { deliveryId: DELIVERY, sessionId: SESSION, issueId: "shortcut:42", trust: "owner", sessionKind: "delegation", commentId: null, kind: "sessionStarted", at: "2026-12-07T01:02:03.000Z" });
+  assert.equal(started?.turn, 1);
+  // The assignment's delegation rides on its session, at the session's time.
+  const delegation = started?.delegation;
+  assert.deepEqual(delegation?.kind === "delegateChanged" && [delegation.delegated, delegation.by, delegation.at, delegation.issueId], [true, "owner", "2026-12-07T01:02:03.000Z", "shortcut:42"]);
+  const mention = fromShortcutSession(created({ trigger: "mentioned" }), OWNER);
+  assert.deepEqual([mention?.event.sessionKind, mention?.delegation], ["mention", null]);
   assert.equal(fromShortcutSession(created({ author: null }), OWNER)?.event.kind, "sessionStarted");
   assert.equal(fromShortcutSession(created({ createdBy: OTHER }), OWNER), null);
   assert.equal(fromShortcutSession(created({ author: OTHER }), OWNER), null);
@@ -76,21 +81,21 @@ test("an observer delivery passes on only a story's owners or state change", () 
   ]);
 });
 
-test("assignment counts only the owner's, undelegation anyone's, and Tolkster's own writes none", () => {
+test("the observer makes no delegation, undelegation anyone's but Tolkster's, and every mapped state change", () => {
   const states = stateMap(JSON.stringify({ "500000010": "completed", "500000011": "review", "1": "bogus" }));
   const add = [{ story: 42, ownersAdded: [AGENT], ownersRemoved: [], stateId: null }];
   const remove = [{ story: 42, ownersAdded: [], ownersRemoved: [AGENT], stateId: null }];
   const at = "2026-12-07T01:00:00.000Z";
   const kinds = (events: ReturnType<typeof fromStoryChanges>) => events.map((e) => (e.kind === "delegateChanged" ? `${e.kind}:${e.delegated}:${e.by}` : e.kind));
-  assert.deepEqual(kinds(fromStoryChanges(add, DELIVERY, at, OWNER, OWNER, AGENT, states)), ["delegateChanged:true:owner"]);
-  assert.deepEqual(kinds(fromStoryChanges(add, DELIVERY, at, OTHER, OWNER, AGENT, states)), []);
-  assert.deepEqual(kinds(fromStoryChanges(remove, DELIVERY, at, OTHER, OWNER, AGENT, states)), ["delegateChanged:false:null"]);
-  assert.deepEqual(kinds(fromStoryChanges(remove, DELIVERY, at, AGENT, OWNER, AGENT, states)), []);
-  const done = fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "500000010" }], DELIVERY, at, OTHER, OWNER, AGENT, states);
+  assert.deepEqual(kinds(fromStoryChanges(add, DELIVERY, at, OWNER, AGENT, states)), []);
+  assert.deepEqual(kinds(fromStoryChanges(remove, DELIVERY, at, OTHER, AGENT, states)), ["delegateChanged:false:null"]);
+  assert.deepEqual(kinds(fromStoryChanges(remove, DELIVERY, at, AGENT, AGENT, states)), []);
+  // Tolkster's own move counts, as Linear's does.
+  const done = fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "500000010" }], DELIVERY, at, AGENT, AGENT, states);
   assert.deepEqual(done.map((e) => [e.kind, e.issueId, e.issue.state]), [["issueStateChanged", "shortcut:43", "completed"]]);
-  assert.equal(fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "500000011" }], DELIVERY, at, OTHER, OWNER, AGENT, states)[0]?.issue.state, "started");
+  assert.equal(fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "500000011" }], DELIVERY, at, OTHER, AGENT, states)[0]?.issue.state, "started");
   // A state the owner didn't map makes no event, nor does a malformed map.
-  assert.deepEqual(fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "7" }], DELIVERY, at, OTHER, OWNER, AGENT, states), []);
+  assert.deepEqual(fromStoryChanges([{ story: 43, ownersAdded: [], ownersRemoved: [], stateId: "7" }], DELIVERY, at, OTHER, AGENT, states), []);
   assert.equal(stateMap("{").size, 0);
   assert.equal(states.has("1"), false);
 });
