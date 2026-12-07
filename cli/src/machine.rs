@@ -293,8 +293,8 @@ fn queued(args: &Value) -> Option<Queued> {
     Some(Queued { waiting, blockers, at: str(queued, "/at").and_then(Time::parse)? })
 }
 
-// The Linear issue's ID an issue's key in a command's args names; None for another
-// tracker's, which this CLI doesn't work.
+// The Linear issue's ID an issue's key in a command's args names: blockers, sub-issues and
+// triage are Linear's alone, so a story's key there is None.
 fn linear_issue(key: &str) -> Option<Id> {
     TrackedId::parse(key)?.linear_id()
 }
@@ -349,7 +349,15 @@ fn envelope(value: &Value) -> Result<Command, String> {
     let version = value.get("version").and_then(Value::as_u64).ok_or_else(|| format!("{id}: a command without a version"))?;
     let urgent = value.get("urgent").and_then(Value::as_bool).unwrap_or(false);
     let issue_id = own.map_or_else(|| issue.own_id(), Id::parse).ok_or_else(|| format!("{id}: a command without its issue's ID"))?;
-    let order = order(kind, value.get("args").unwrap_or(&Value::Null)).ok_or_else(|| format!("{id}: a {} command without its plain args", kind.name()));
+    // The key picks the tracker and the identifier the worktree, so both must name one issue:
+    // one tracker, and a story's number in both.
+    let canonical = identifier.canonical();
+    let story = canonical.as_str().strip_prefix("sc-");
+    let one_issue = own.is_some() || (issue.tracker() == Some(identifier.tracker()) && story.is_none_or(|n| n == issue_id.as_str()));
+    let order = match one_issue {
+        true => order(kind, value.get("args").unwrap_or(&Value::Null)).ok_or_else(|| format!("{id}: a {} command without its plain args", kind.name())),
+        false => Err(format!("{id}: its key and identifier name different issues")),
+    };
     Ok(Command { id, kind, issue, issue_id, identifier, version, urgent, order, queued: queued(value.get("args").unwrap_or(&Value::Null)) })
 }
 

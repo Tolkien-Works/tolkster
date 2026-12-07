@@ -345,16 +345,17 @@ impl Tracker for LinearApp<'_> {
 
 // Which of these issues are Tolkster's, and whether each is finished, on either tracker: a
 // host's worktrees may be on both. Linear's in one read (`sessions::tolksters_issues`), each
-// story alone (`shortcut::read::now`), keyed as asked.
+// story alone (`shortcut::read::now`), keyed as asked. A story that can't be read, deleted or
+// with Shortcut uninstalled, is left out, as Linear leaves out an issue it can't find: its
+// worktree is kept, and the rest of the host's reap goes on.
 pub fn tolksters_of(agent: &Agent, identifiers: &[IssueKey], owner_id: &str) -> Result<Tolksters, Error> {
     let (stories, issues): (Vec<&IssueKey>, Vec<&IssueKey>) = identifiers.iter().partition(|key| key.tracker() == plain::Tracker::Shortcut);
     let issues: Vec<IssueKey> = issues.into_iter().cloned().collect();
     let mut tolksters = if issues.is_empty() { Tolksters::new() } else { sessions::tolksters_issues(agent, &issues, owner_id)? };
-    if let Some(install) = (!stories.is_empty()).then(|| shortcut::install(agent, None)).transpose()? {
-        for key in stories {
-            if let Some(now) = shortcut::read::now(&shortcut::story(agent, key.as_str())?, &install) {
-                tolksters.insert(key.to_string(), now);
-            }
+    let Some(Ok(install)) = (!stories.is_empty()).then(|| shortcut::install(agent, None)) else { return Ok(tolksters) };
+    for key in stories {
+        if let Some(now) = shortcut::story(agent, key.as_str()).ok().and_then(|story| shortcut::read::now(&story, &install)) {
+            tolksters.insert(key.to_string(), now);
         }
     }
     Ok(tolksters)
