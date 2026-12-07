@@ -15,7 +15,7 @@ triage, chains and the rebuild are Linear's alone.
 - **Observer deliveries** say who took the agent off a story and where the story moved. They
   fan out every change in the workspace, so only a story's `owners` or `workflow_state`
   change reaches the relay, or an empty or missing diff, a possible comment: on a story the
-  relay knows, the owner's comments from within a minute are `ownerCommented`.
+  relay knows, the owner's comments from within ten minutes are `ownerCommented`, each once.
 - **States** are the owner's mapping, `SHORTCUT_STATES`, a JSON object of workflow state ID
   to `backlog`, `unstarted`, `started`, `review`, `completed` or `canceled`: Shortcut's own
   types are only unstarted, started and done. A state not in it makes no event.
@@ -31,12 +31,13 @@ triage, chains and the rebuild are Linear's alone.
 - **The CLI** (`cli/src/shortcut.rs`) acts on a story through the ports, picked by the issue
   key: a worker's own, or the one a command names, `listen`'s `shortcut:<n>` included.
   Activities go in the session's `turn`, keyed by their ID, an action as a thought; a state
-  moves to the one mapped to its role. A read carries the story's blockers (`blocks` links)
-  and priority (the `priority` field's values, ranked 1 to 4 as Linear's). A comment that
-  mentions the agent or answers its comment is a mention: Shortcut opened a session for it.
-  The hook's ticks keep a busy session from going stale. Shortcut keeps no history and lists no story's sessions, so a story's read says `aged`,
-  keeping who its session's event named, and a reap counts it Tolkster's only while the agent
-  owns it. Its worker opens a PR, as `land` refuses a story.
+  moves to the one mapped to its role. A read carries the story's blockers (`blocks` links;
+  an unmapped workflow's finish once completed or archived) and priority (the `priority`
+  field, ranked 1 to 4 as Linear's). A comment mentioning the agent or answering its comment
+  opened a session, so it is a mention. The hook's ticks keep a busy session from going
+  stale. Shortcut keeps no history and lists no story's sessions, so a story's read says
+  `aged`, keeping who its session's event named, and a reap counts it Tolkster's only while
+  the agent owns it. Its worker opens a PR, as `land` refuses a story.
 
 ## Settings
 

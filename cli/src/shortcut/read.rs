@@ -66,22 +66,33 @@ pub fn issue(story: &Story, install: &Install) -> Issue {
 }
 
 // The stories that block it, each read for its state and clock, as `readIssue` sends a
-// blocker; past MEMBERS, and with its links read in part, it has more. One that can't be read
-// fails the read, as an unseen blocker may be unfinished.
+// blocker, from every link when its own answer held only some; past MEMBERS it has more. One
+// that can't be read fails the read, as an unseen blocker may be unfinished.
 pub fn blockers(agent: &Agent, story: &Story, install: &Install) -> Result<(Vec<Blocker>, bool), Error> {
     const MEMBERS: usize = 50;
+    let numbers = if story.more_links { super::blocked_by(agent, story.id)? } else { story.blocked_by.clone() };
     let mut blockers = Vec::new();
-    for number in story.blocked_by.iter().take(MEMBERS) {
+    for number in numbers.iter().take(MEMBERS) {
         let blocker = super::story(agent, &number.to_string())?;
         blockers.push(Blocker {
             identifier: format!("sc-{number}"),
             url: blocker.app_url.clone(),
-            state_type: state_type(&blocker, install),
+            state_type: blocker_state(&blocker, install),
             id: Some(TrackedId::story(*number).to_string()),
             updated_at: blocker.updated_at.as_deref().map(time),
         });
     }
-    Ok((blockers, story.more_links || story.blocked_by.len() > MEMBERS))
+    Ok((blockers, numbers.len() > MEMBERS))
+}
+
+// A blocker's state: as the owner mapped it, else, in another workflow, finished once Shortcut
+// says it is completed, or archived, which is how a story is dropped there.
+pub fn blocker_state(blocker: &Story, install: &Install) -> StateType {
+    match state_type(blocker, install) {
+        StateType::Other if blocker.completed => StateType::Completed,
+        StateType::Other if blocker.archived => StateType::Canceled,
+        mapped => mapped,
+    }
 }
 
 // The story as `readIssue` reads it: with its blockers, and its priority, from the
@@ -175,7 +186,7 @@ pub fn shown(story: &Story, comments: Option<&[Value]>, install: &Install, peopl
         "createdAt": story.created_at.as_deref().map(time), "updatedAt": story.updated_at.as_deref().map(time), "completedAt": story.completed_at.as_deref().map(time),
     });
     if let Some(comments) = comments {
-        shown["comments"] = json!({ "nodes": comments.iter().filter(|c| c["deleted"].as_bool() == Some(false)).map(|c| shown_comment(c, people)).collect::<Vec<_>>() });
+        shown["comments"] = json!({ "nodes": comments.iter().filter(|c| c["deleted"].as_bool() != Some(true)).map(|c| shown_comment(c, people)).collect::<Vec<_>>() });
     }
     shown
 }

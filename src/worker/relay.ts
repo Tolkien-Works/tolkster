@@ -255,23 +255,26 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
 
   // An observer delivery's story changes (shortcut/events.ts), mapped with the agent's member ID
   // from the install and ingested: how many events it made. No install, no agent to tell
-  // apart, so none. A change that may be a comment reads the story's newest comments, only on
-  // a story the relay already knows, as no diff says whose comment it was: the owner's become
-  // `ownerCommented`. Throws as `ingest` does, and when the comments can't be read.
+  // apart, so none. A change that may be a comment then reads the story's newest comments, only
+  // on a story the relay already knows, as no diff says whose comment it was: the owner's become
+  // `ownerCommented`. The owners and state changes are ingested before any read, so a read that
+  // fails, or waits, never holds them back; its throw has the delivery sent again, whose
+  // changes the intake finds seen. Throws as `ingest` does.
   async shortcutObserved(changes: StoryChange[], delivery: string, at: string, actorMemberId: string | null, states: string, ownerMemberId: string): Promise<number> {
     const held = await this.ctx.storage.get<unknown>(SHORTCUT_TOKENS);
     if (!isKept(held)) return 0;
     const moved = fromStoryChanges(changes, delivery, at, actorMemberId, held.permission_id, stateMap(states));
     for (const issueId of new Set(moved.map((e) => e.issueId))) await this.remember(issueId, `sc-${issueId.slice("shortcut:".length)}`);
-    const events: Ingress[] = [...moved];
-    for (const { story } of changes.filter((c) => c.commented)) {
+    if (moved.length > 0) await this.ingest(moved, null);
+    const commented: Ingress[] = [];
+    for (const story of new Set(changes.filter((c) => c.commented).map((c) => c.story))) {
       if ((await identifierOf(this.ctx.storage, shortcutKey(story))) === null) continue;
       const tokens = await this.shortcutToken();
       if (tokens === null) break;
-      events.push(...fromStoryComments(await newestComments(tokens, story), story, delivery, at, ownerMemberId));
+      commented.push(...fromStoryComments(await newestComments(tokens, story), story, delivery, at, ownerMemberId));
     }
-    if (events.length > 0) await this.ingest(events, null);
-    return events.length;
+    if (commented.length > 0) await this.ingest(commented, null);
+    return moved.length + commented.length;
   }
 
   // Whether `tolkster listen` holds a live connection (realtime.ts, `listening`). Read

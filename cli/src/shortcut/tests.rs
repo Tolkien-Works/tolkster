@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::read::{CommentKind, People, as_session, issue, now, shown, story_comment_kind};
+use super::read::{CommentKind, People, as_session, blocker_state, issue, now, shown, story_comment_kind};
 use super::*;
 use crate::sessions::IssueNow;
 use crate::tracker::{ActivityType, PlanStep};
@@ -173,6 +173,20 @@ fn a_storys_v4_answer_reads_its_owners_state_and_blockers() {
     assert!(decode::<Entity<Story>>(json!({ "id": 7, "owner_ids": ["agent"] }), "story").is_err());
 }
 
+// A blocker in a workflow the owner didn't map is finished once Shortcut says it is completed
+// or archived, so a story blocked across teams isn't held forever; a mapped state decides alone.
+#[test]
+fn a_blocker_outside_the_mapping_finishes_by_shortcuts_word() {
+    let install = install();
+    let blocker = |state: u64, completed: bool, archived: bool| -> Story {
+        serde_json::from_value(json!({ "id": 3, "workflow_state": { "id": state }, "completed": completed, "archived": archived })).unwrap()
+    };
+    assert_eq!(blocker_state(&blocker(9, false, false), &install), StateType::Other);
+    assert_eq!(blocker_state(&blocker(9, true, false), &install), StateType::Completed);
+    assert_eq!(blocker_state(&blocker(9, false, true), &install), StateType::Canceled);
+    assert_eq!(blocker_state(&blocker(400, true, true), &install), StateType::Started);
+}
+
 // A story's blocker reaches the machine by its own key, not as a Linear issue's.
 #[test]
 fn a_storys_blocker_is_sent_by_its_key() {
@@ -225,6 +239,7 @@ fn a_storys_priority_is_its_values_place() {
         { "id": "f-pri", "name": "Urgency", "canonical_name": "priority", "values": [
             { "id": "v-low", "value": "Low", "position": 3 }, { "id": "v-top", "value": "Highest", "position": 0 },
             { "id": "v-high", "value": "High", "position": 1 }, { "id": "v-med", "value": "Medium", "position": 2 }, { "id": "v-later", "value": "Later", "position": 4 },
+            { "id": "v-old", "value": "Old", "position": 2, "enabled": false },
         ] },
     ]))
     .unwrap();
@@ -234,6 +249,7 @@ fn a_storys_priority_is_its_values_place() {
         let story: Story = serde_json::from_value(json!({ "id": 7, "custom_field_values": { "entities": values } })).unwrap();
         priority(&story, &fields)
     };
+    // A disabled value moves no other's place.
     let ranks: Vec<u8> = [Some("v-top"), Some("v-high"), Some("v-med"), Some("v-low"), Some("v-later"), None].into_iter().map(with).collect();
     assert_eq!(ranks, [1, 2, 3, 4, 4, 0]);
     assert_eq!(priority(&serde_json::from_value(json!({ "id": 7 })).unwrap(), &fields[..1]), 0);

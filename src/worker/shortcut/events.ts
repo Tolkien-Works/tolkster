@@ -107,12 +107,15 @@ export function storyChanges(payload: ShortcutObserverPayload): StoryChange[] {
   return changes;
 }
 
-// A delivery's comment is one made this close to its time, which is the change's.
-export const COMMENT_WINDOW_MS = 60_000;
+// A delivery's comment is one made this close to its time, a redelivery's included, so one the
+// worker never heard of, from before the story was the relay's, isn't told now.
+export const COMMENT_WINDOW_MS = 10 * 60_000;
 
 // The owner's comments on a story that a delivery at `at` may be for, as `ownerCommented`,
-// which `readComment` tells apart from a mention. Only a comment's number, its author's ID and
-// its time are read, never its text.
+// which `readComment` tells apart from a mention. Each is keyed by the comment, not the
+// delivery, so the intake takes it once however many deliveries bring it, and two in one
+// delivery are two. Only a comment's number, its author's ID and its time are read, never
+// its text.
 export function fromStoryComments(comments: unknown[], story: number, deliveryId: string, at: string, ownerMemberId: string): OwnerCommented[] {
   const atMs = Date.parse(at);
   if (!ownerMemberId || !WEBHOOK_DELIVERY.test(deliveryId) || Number.isNaN(atMs)) return [];
@@ -123,7 +126,7 @@ export function fromStoryComments(comments: unknown[], story: number, deliveryId
     const created = shortcutTime(c?.created_at);
     if (id === null || created === null || c?.deleted !== false || c.author?.id !== ownerMemberId) continue;
     if (Math.abs(Date.parse(created) - atMs) > COMMENT_WINDOW_MS) continue;
-    events.push({ deliveryId, kind: "ownerCommented", issueId: shortcutKey(story), commentId: String(id), at: created });
+    events.push({ deliveryId: `sc-comment:${id}`, kind: "ownerCommented", issueId: shortcutKey(story), commentId: String(id), at: created });
   }
   return events;
 }

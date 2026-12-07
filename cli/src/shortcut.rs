@@ -209,8 +209,9 @@ fn listed(value: Value, what: &str) -> Result<Vec<Value>, Error> {
     }
 }
 
-// A v4 list is read this many pages at most.
+// A v4 list is read this many pages at most, of v4's most items a page.
 const LIST_PAGES: usize = 20;
+const LIMIT: usize = 100;
 
 // Every page of a v4 list, by each page's `next_page_url`, followed only within the workspace's
 // own API: the URL is Shortcut's text.
@@ -223,7 +224,7 @@ fn every_page(agent: &Agent, path: &str, what: &str) -> Result<Vec<Value>, Error
         all.extend(listed(page.take(), what)?);
         match after {
             None => return Ok(all),
-            Some(url) => match url.strip_prefix(&prefix).filter(|rest| rest.starts_with('/')) {
+            Some(url) => match url.strip_prefix(&prefix).filter(|rest| rest.starts_with('/') && !rest.contains("..")) {
                 Some(rest) => next = rest.to_string(),
                 None => return Err(Error::Failed(format!("Shortcut's next page of {what} was elsewhere"))),
             },
@@ -297,8 +298,12 @@ pub struct Story {
     pub custom_fields: Vec<FieldValue>,
     // The stories that block it, by number, from its links.
     pub blocked_by: Vec<u64>,
-    // Its links were read in part, so an unread one may block it.
+    // Its links were read in part: `read::blockers` lists them whole.
     pub more_links: bool,
+    // Shortcut's own word, whatever workflow its state is in: a blocker in a state the owner
+    // didn't map is finished by it.
+    pub completed: bool,
+    pub archived: bool,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
     pub completed_at: Option<String>,
@@ -351,6 +356,20 @@ struct V4Link {
     object: Ref<u64>,
 }
 
+// The stories that block story `id`: the subject blocks the object.
+fn blockers_in(links: &[V4Link], id: u64) -> Vec<u64> {
+    let mut blocked_by: Vec<u64> = links.iter().filter(|l| l.verb == "blocks" && l.object.id == id && l.subject.id != 0).map(|l| l.subject.id).collect();
+    blocked_by.sort_unstable();
+    blocked_by.dedup();
+    blocked_by
+}
+
+// Every link of the story, for one whose nested list was read in part.
+pub fn blocked_by(agent: &Agent, id: u64) -> Result<Vec<u64>, Error> {
+    let links: Vec<V4Link> = decode(Value::Array(every_page(agent, &format!("/stories/{id}/story-links?limit={LIMIT}"), "story's links")?), "Shortcut's story links")?;
+    Ok(blockers_in(&links, id))
+}
+
 // GET `stories/{n}`'s `entity`. Only the ID is required, so a story read in another shape
 // fails rather than reads as an empty one.
 #[derive(Deserialize)]
@@ -380,14 +399,15 @@ struct V4Story {
     updated_at: Option<String>,
     #[serde(default)]
     completed_at: Option<String>,
+    #[serde(default)]
+    completed: bool,
+    #[serde(default)]
+    archived: bool,
 }
 
 impl From<V4Story> for Story {
     fn from(s: V4Story) -> Story {
-        // The subject blocks the object.
-        let mut blocked_by: Vec<u64> = s.story_links.entities.iter().filter(|l| l.verb == "blocks" && l.object.id == s.id && l.subject.id != 0).map(|l| l.subject.id).collect();
-        blocked_by.sort_unstable();
-        blocked_by.dedup();
+        let blocked_by = blockers_in(&s.story_links.entities, s.id);
         Story {
             id: s.id,
             name: s.name,
@@ -403,6 +423,8 @@ impl From<V4Story> for Story {
             created_at: s.created_at,
             updated_at: s.updated_at,
             completed_at: s.completed_at,
+            completed: s.completed,
+            archived: s.archived,
         }
     }
 }
@@ -549,6 +571,7 @@ pub fn story(agent: &Agent, id: &str) -> Result<Story, Error> {
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct CustomField {
     pub id: String,
+    #[serde(default)]
     pub name: String,
     #[serde(default)]
     pub canonical_name: Option<String>,
@@ -559,9 +582,16 @@ pub struct CustomField {
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct CustomValue {
     pub id: String,
+    #[serde(default)]
     pub value: String,
     #[serde(default)]
     pub position: i64,
+    #[serde(default = "enabled")]
+    pub enabled: bool,
+}
+
+fn enabled() -> bool {
+    true
 }
 
 // A list v4 may send as null.
@@ -575,19 +605,19 @@ fn or_none<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
 pub fn priority(story: &Story, fields: &[CustomField]) -> u8 {
     let Some(field) = fields.iter().find(|f| f.canonical_name.as_deref() == Some("priority")) else { return 0 };
     let Some(chosen) = story.custom_fields.iter().find(|v| v.field_id == field.id) else { return 0 };
-    let mut values: Vec<&CustomValue> = field.values.iter().collect();
+    let mut values: Vec<&CustomValue> = field.values.iter().filter(|v| v.enabled || v.id == chosen.value_id).collect();
     values.sort_by_key(|v| v.position);
     values.iter().position(|v| v.id == chosen.value_id).map_or(0, |at| (at + 1).min(4) as u8)
 }
 
 // The workspace's custom fields.
 pub fn custom_fields(agent: &Agent) -> Result<Vec<CustomField>, Error> {
-    decode(Value::Array(every_page(agent, "/custom-fields", "custom fields")?), "Shortcut's custom fields")
+    decode(Value::Array(every_page(agent, &format!("/custom-fields?limit={LIMIT}"), "custom fields")?), "Shortcut's custom fields")
 }
 
 // The story's comments, as Shortcut answers them, every page.
 pub fn comments(agent: &Agent, id: &str) -> Result<Vec<Value>, Error> {
-    every_page(agent, &format!("{}/comments", story_path(id)?), "story's comments")
+    every_page(agent, &format!("{}/comments?limit={LIMIT}", story_path(id)?), "story's comments")
 }
 
 // One of the story's comments, as v4 answers it under `entity`; None when the story has none
