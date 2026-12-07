@@ -50,6 +50,7 @@ mod review_pass;
 mod runtime;
 mod scheduler;
 mod sessions;
+mod shortcut;
 mod setup;
 mod state;
 mod sync;
