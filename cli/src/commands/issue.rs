@@ -217,6 +217,7 @@ pub fn issue_update(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
             issues::check_estimate(&data.issue.team.estimation, estimate)?;
         }
         let (state_id, labels) = team_lookups(agent, token, &team_id, state.map(StateChoice::Named), &[added, removed])?;
+        let [added, removed]: [Vec<String>; 2] = labels.try_into().map_err(|_| Error::Failed("the labels weren't looked up in pairs".into()))?;
         let project_id = project.map(|name| team_project(agent, token, &team_id, name)).transpose()?;
         // Delegating a sub-issue to Tolkster, to work through its parent: checked here, in
         // code, and recorded in Tolkster's state before Linear starts the sub-issue's
@@ -234,7 +235,6 @@ pub fn issue_update(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         } else {
             None
         };
-        let [added, removed]: [Vec<String>; 2] = labels.try_into().map_err(|_| Error::Failed("the labels weren't looked up in pairs".into()))?;
         let input = IssueInput { state: state_id, project: project_id, added_labels: added, removed_labels: removed, delegate: delegated_to, ..fields.clone() };
         Linear(agent).update_issue(&data.issue.id, &input)
     })?;

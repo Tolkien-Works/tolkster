@@ -1,7 +1,7 @@
 // What a command tells its tracker and reads back from it, whichever tracker it is
-// (ports.rs): Linear's shapes for them stay in linear.rs, so no type here carries a field only
-// Linear has. A state is named by its type, the role each tracker maps its own states to
-// (Shortcut's through the owner's `SHORTCUT_STATES`, docs/shortcut.md).
+// (ports.rs): Linear's JSON for them stays in linear.rs. A state is named by its type, the
+// role each tracker maps its own states to (Shortcut's through the owner's `SHORTCUT_STATES`,
+// docs/shortcut.md).
 
 use serde::Deserialize;
 
