@@ -62,7 +62,8 @@ async function session(env: Env, payload: ShortcutSessionEventPayload, trail: Fi
   if (ask === null) {
     trail.decision = "ignored";
     // Anyone else's session, and the owner's on an epic, gets one answer, so it doesn't wait on
-    // Tolkster. A session the agent opened itself gets none.
+    // Tolkster. One whose `created_by` is the agent, opened by the agent or an automation's
+    // assignment, gets none.
     const s = payload.session;
     if (payload.type === "session.created" && typeof sessionId === "string" && s.created_by !== s.agent_member_id) {
       const owners = s.created_by === env.SHORTCUT_OWNER_MEMBER_ID;
