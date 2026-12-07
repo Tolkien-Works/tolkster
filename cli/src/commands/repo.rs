@@ -1,6 +1,6 @@
 // `tolkster repo list|map|unmap`: the `repos` entries in config.json (docs/setup.md, step 6),
-// the owner's alone. `map` checks its repo against Orca and its teams and projects against
-// Linear before writing, and every write goes through `merge_json_file`, its entries made from
+// the owner's alone. `map` checks its repo against Orca, its teams and projects against Linear
+// and its values against Shortcut, keeping each value's ID, before writing, and every write goes through `merge_json_file`, its entries made from
 // the file as it is then: the rest of the file stays as it was, and the result must pass the
 // check `tolkster config` reads `repos` with (exit 2), so no project or team ends up in two
 // entries. A write that changes nothing exits 3.
@@ -20,9 +20,10 @@ use crate::exec::run_command;
 use crate::sessions::workspace::{KeyedTeam, teams_with_projects};
 use crate::orca::{find_repo, repos};
 use crate::config::repo_map::RepoMap;
+use crate::shortcut::{CustomField, custom_fields};
 
-pub const MAP_OPTIONS: &[(&str, Kind)] = &[("project", Kind::List), ("team", Kind::List), ("reviewers", Kind::String), ("max-rounds", Kind::String)];
-pub const UNMAP_OPTIONS: &[(&str, Kind)] = &[("project", Kind::List), ("team", Kind::List), ("reviewers", Kind::Boolean), ("max-rounds", Kind::Boolean)];
+pub const MAP_OPTIONS: &[(&str, Kind)] = &[("project", Kind::List), ("team", Kind::List), ("value", Kind::List), ("reviewers", Kind::String), ("max-rounds", Kind::String)];
+pub const UNMAP_OPTIONS: &[(&str, Kind)] = &[("project", Kind::List), ("team", Kind::List), ("value", Kind::List), ("reviewers", Kind::Boolean), ("max-rounds", Kind::Boolean)];
 
 // What `map` adds to a repo's entry, or `unmap` takes out of it: for `unmap`, `reviewers` and
 // `max_rounds` are Some to remove them, and nothing at all removes the whole entry.
@@ -32,6 +33,8 @@ pub const UNMAP_OPTIONS: &[(&str, Kind)] = &[("project", Kind::List), ("team", K
 pub(crate) struct Change {
     pub projects: Vec<String>,
     pub teams: Vec<String>,
+    // `shortcut.field`'s values by ID: `map` takes them by name and keeps their IDs.
+    pub values: Vec<String>,
     pub reviewers: Option<Vec<String>>,
     pub max_rounds: Option<i64>,
     pub known: Vec<Project>,
@@ -66,11 +69,16 @@ pub fn map(agent: &Agent, rest: &[String]) -> Result<u8, Error> {
     let [repo] = parsed.positionals.as_slice() else { return Err(Error::Usage("repo map needs one repo, by its Orca display name".into())) };
     let reviewers = parsed.string("reviewers").map(reviewers).transpose()?;
     let max_rounds = parsed.string("max-rounds").map(max_rounds).transpose()?;
-    let mut change = Change { projects: trimmed(parsed.list("project")), teams: trimmed(parsed.list("team")), reviewers, max_rounds, known: vec![] };
-    if change.projects.is_empty() && change.teams.is_empty() && change.reviewers.is_none() && change.max_rounds.is_none() {
-        return Err(Error::Usage("repo map needs --project, --team, --reviewers or --max-rounds".into()));
+    let mut change = Change { projects: trimmed(parsed.list("project")), teams: trimmed(parsed.list("team")), values: trimmed(parsed.list("value")), reviewers, max_rounds, known: vec![] };
+    if change.projects.is_empty() && change.teams.is_empty() && change.values.is_empty() && change.reviewers.is_none() && change.max_rounds.is_none() {
+        return Err(Error::Usage("repo map needs --project, --team, --value, --reviewers or --max-rounds".into()));
     }
     refuse_own_agent()?;
+    // Read only for --value, so a problem elsewhere in the settings never blocks a project map.
+    let field = match change.values.is_empty() {
+        true => None,
+        false => Some(files()?.string("/shortcut/field")?.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).ok_or_else(|| Error::Usage("repo map --value needs \"shortcut.field\" in config.json: the custom field, by its name or ID, whose values route stories".into()))?),
+    };
     let (_, repo) = find_repo(&repos(&mut run_command, None)?, Some(repo)).ok_or_else(|| Error::Failed(format!("Orca has no repo, or more than one, with the display name {repo}")))?;
     if !change.projects.is_empty() || !change.teams.is_empty() {
         let filter = match change.teams.as_slice() {
@@ -78,6 +86,9 @@ pub fn map(agent: &Agent, rest: &[String]) -> Result<u8, Error> {
             teams => json!({ "or": teams.iter().map(|key| json!({ "key": { "eqIgnoreCase": key } })).collect::<Vec<_>>() }),
         };
         (change.teams, change.known) = checked(&teams_with_projects(agent, filter)?, &change)?;
+    }
+    if let Some(field) = field {
+        change.values = value_ids(&custom_fields(agent)?, &field, &change.values)?;
     }
     write(&config_file()?, &repo, Edit::Map, &change)
 }
@@ -88,6 +99,7 @@ pub fn unmap(rest: &[String]) -> Result<u8, Error> {
     let change = Change {
         projects: trimmed(parsed.list("project")),
         teams: trimmed(parsed.list("team")),
+        values: trimmed(parsed.list("value")),
         reviewers: parsed.flag("reviewers").then(Vec::new),
         max_rounds: parsed.flag("max-rounds").then_some(0),
         known: vec![],
@@ -150,6 +162,22 @@ pub(crate) fn checked(teams: &[KeyedTeam], change: &Change) -> Result<(Vec<Strin
     Ok((keys, known.collect::<Result<Vec<_>, Error>>()?))
 }
 
+// The IDs of the values with these names, ignoring case, of the one field `field` names by its
+// ID or name: a value's name changes (an archived one gains a prefix), its ID doesn't.
+pub(crate) fn value_ids(fields: &[CustomField], field: &str, names: &[String]) -> Result<Vec<String>, Error> {
+    let field = match fields.iter().filter(|f| same(&f.id, field) || same(&f.name, field)).collect::<Vec<_>>()[..] {
+        [one] => one,
+        [] => return Err(Error::Failed(format!("Shortcut has no custom field with the ID or name {field}"))),
+        _ => return Err(Error::Failed(format!("Shortcut has more than one custom field named {field}: give its ID"))),
+    };
+    let id = |name: &String| match field.values.iter().filter(|v| same(&v.value, name)).collect::<Vec<_>>()[..] {
+        [one] => Ok(one.id.clone()),
+        [] => Err(Error::Failed(format!("the custom field {} has no value named {name}", field.name))),
+        _ => Err(Error::Failed(format!("the custom field {} has more than one value named {name}", field.name))),
+    };
+    names.iter().map(id).collect()
+}
+
 // The edit, merged into the file: exit 0 when it changed, 3 when it didn't.
 pub(crate) fn write(file: &Path, repo: &str, edit: Edit, change: &Change) -> Result<u8, Error> {
     let changed = merge(file, |repos| edited(repos, repo, edit, change))?;
@@ -199,7 +227,7 @@ pub(crate) fn edited(repos: Option<&Value>, repo: &str, edit: Edit, change: &Cha
         Edit::Map => {
             let others: Vec<Value> = entries.iter().filter(|(k, _)| **k != key).map(|(_, e)| e.clone()).collect();
             let entry = entries.entry(key.clone()).or_insert_with(|| json!({}));
-            for (list, values) in [("projects", &change.projects), ("teams", &change.teams)] {
+            for (list, values) in [("projects", &change.projects), ("teams", &change.teams), ("values", &change.values)] {
                 for value in values {
                     // A project by its ID or its name, whichever an entry has it by.
                     let known = change.known.iter().find(|(id, name)| list == "projects" && (same(id, value) || same(name, value)));
@@ -221,12 +249,12 @@ pub(crate) fn edited(repos: Option<&Value>, repo: &str, edit: Edit, change: &Cha
                 entry["review"][field] = value;
             }
         }
-        Edit::Unmap if change.projects.is_empty() && change.teams.is_empty() && change.reviewers.is_none() && change.max_rounds.is_none() => {
+        Edit::Unmap if change.projects.is_empty() && change.teams.is_empty() && change.values.is_empty() && change.reviewers.is_none() && change.max_rounds.is_none() => {
             entries.remove(&key);
         }
         Edit::Unmap => {
             if let Some(fields) = entries.get_mut(&key).and_then(Value::as_object_mut) {
-                for (list, values) in [("projects", &change.projects), ("teams", &change.teams)] {
+                for (list, values) in [("projects", &change.projects), ("teams", &change.teams), ("values", &change.values)] {
                     let Some(items) = fields.get_mut(list).and_then(Value::as_array_mut) else { continue };
                     let before = items.len();
                     items.retain(|v| !v.as_str().is_some_and(|v| values.iter().any(|value| same(v, value))));
@@ -271,7 +299,7 @@ fn push(entry: &mut Value, key: &str, value: &str) {
 
 // Mapping nothing and setting nothing.
 fn empty(entry: &Value) -> bool {
-    listed(entry, "projects").next().is_none() && listed(entry, "teams").next().is_none() && ["review", "recipe"].iter().all(|key| entry.get(*key).is_none_or(Value::is_null))
+    ["projects", "teams", "values"].iter().all(|list| listed(entry, list).next().is_none()) && ["review", "recipe"].iter().all(|key| entry.get(*key).is_none_or(Value::is_null))
 }
 
 fn same(a: &str, b: &str) -> bool {

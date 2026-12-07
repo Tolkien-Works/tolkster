@@ -39,7 +39,7 @@ fn an_identifier_that_isnt_plain_is_no_candidate() {
 #[test]
 fn only_a_triage_issue_of_the_owners_or_mine_is_triaged() {
     let mine = candidate("tw-231", "2026-09-28T01:00:00.000Z");
-    assert_eq!(mine, Candidate { identifier: "TW-231".into(), state_type: StateType::Triage, creator: Some(APP.into()), created_at: Some("2026-09-28T01:00:00.000Z".into()), place: Place { team: Some("TW".into()), project_id: Some("p1".into()), project: Some("Tolkster".into()) }, scale: Scale::of(&crate::json::decode(json!({ "issueEstimationType": "notUsed", "issueEstimationExtended": false, "issueEstimationAllowZero": false }), "a team").unwrap()), archived: false, related: Vec::new() });
+    assert_eq!(mine, Candidate { identifier: "TW-231".into(), state_type: StateType::Triage, creator: Some(APP.into()), created_at: Some("2026-09-28T01:00:00.000Z".into()), place: Place::of(Some("TW"), Some(("p1", "Tolkster"))), scale: Scale::of(&crate::json::decode(json!({ "issueEstimationType": "notUsed", "issueEstimationExtended": false, "issueEstimationAllowZero": false }), "a team").unwrap()), archived: false, related: Vec::new() });
     assert!(may_triage(&mine, OWNER, APP).is_ok());
     let mut node3 = node("TW-3", "triage", Some(OWNER), "2026-09-28T01:00:00.000Z");
     node3["archivedAt"] = json!("2026-09-29T01:00:00.000Z");

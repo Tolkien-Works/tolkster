@@ -18,6 +18,8 @@ triage, chains, blockers, priority and the rebuild are Linear's alone.
 - **States** are the owner's mapping, `SHORTCUT_STATES`, a JSON object of workflow state ID
   to `backlog`, `unstarted`, `started`, `review`, `completed` or `canceled`: Shortcut's own
   types are only unstarted, started and done. A state not in it makes no event.
+- **A story's repo** is the [`repos`](setup.md#6-orca-repos-and-tolkster-listen) entry
+  listing one of its custom-field value IDs, read afresh at each action, never from a delivery.
 - **A refused assignment** leaves the agent among the story's owners, and no rebuild reads
   stories: the owner unassigns and reassigns it.
 - **The install** is OAuth, for one workspace. `/oauth/shortcut/callback` trades the code

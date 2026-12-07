@@ -81,6 +81,7 @@ fn defaults_name_no_one_and_print_grouped() {
             triage: Triage { batch: 5 },
             ladder: Ladder::default(),
             repos: RepoMap::default(),
+            shortcut: Default::default(),
             slots: [("local".to_string(), 6)].into(),
             timing: true,
             release_pipeline: None,
@@ -299,8 +300,9 @@ fn everything() -> Value {
         "worker": "https://tolkster.example.workers.dev",
         "review": { "reviewers": ["a-lead"], "maxRounds": 2, "deepAt": "L" },
         "triage": { "batch": 4 },
+        "shortcut": { "field": "Job Code" },
         "ladder": { "rungs": [{ "name": "Sonnet 5.5", "harness": "claude", "model": "claude-sonnet-5-5", "effort": "high", "upTo": "M" }, { "name": "Opus 5.5", "model": "claude-opus-5-5", "effort": "high" }], "default": 1 },
-        "repos": { "Site": { "projects": ["Web"], "teams": ["WEB"], "review": { "reviewers": ["a-lead"], "maxRounds": 1 }, "recipe": { "id": "box", "machines": 1, "slotsEach": 2, "idleMinutes": 20, "destroyAfter": 600 }, "land": "direct", "trace": true } },
+        "repos": { "Site": { "projects": ["Web"], "teams": ["WEB"], "review": { "reviewers": ["a-lead"], "maxRounds": 1 }, "recipe": { "id": "box", "machines": 1, "slotsEach": 2, "idleMinutes": 20, "destroyAfter": 600 }, "land": "direct", "trace": true, "values": ["v-1"] } },
         "slots": { "local": 4, "wsl": 2 },
         "timing": false,
         "releasePipeline": "68bc4e59-41d7-46ea-bdd7-0e0aac1d96e5",
@@ -328,8 +330,9 @@ fn the_schema_allows_the_keys_the_loader_reads_and_no_others() {
     let full = everything();
     assert!(check(&full).is_ok());
     // The config pointer, the schema's, and the loader's list at that level.
-    let levels: [(&str, &str, &[&str]); 10] = [
+    let levels: [(&str, &str, &[&str]); 11] = [
         ("", "", TOP),
+        ("/shortcut", "/properties/shortcut", SHORTCUT),
         ("/owner", "/properties/owner", OWNER),
         ("/review", "/properties/review", REVIEW),
         ("/triage", "/properties/triage", TRIAGE),

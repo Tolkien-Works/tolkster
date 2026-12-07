@@ -61,10 +61,11 @@ pub fn dotted(path: &str) -> String {
     path.trim_start_matches('/').replace('/', ".")
 }
 
-pub(crate) const TOP: &[&str] = &["$schema", "owner", "worker", "review", "triage", "ladder", "repos", "slots", "timing", "releasePipeline"];
+pub(crate) const TOP: &[&str] = &["$schema", "owner", "worker", "review", "triage", "ladder", "repos", "shortcut", "slots", "timing", "releasePipeline"];
 pub(crate) const OWNER: &[&str] = &["id", "name", "coAuthor"];
 pub(crate) const REVIEW: &[&str] = &["reviewers", "maxRounds", "deepAt"];
 pub(crate) const TRIAGE: &[&str] = &["batch"];
+pub(crate) const SHORTCUT: &[&str] = &["field"];
 // Old keys, each with its replacement, or None for one no longer a setting.
 type Moved<'a> = &'a [(&'a str, Option<&'a str>)];
 
@@ -94,10 +95,11 @@ pub fn check(config: &Value) -> Result<(), Error> {
         return Err(Error::Usage("config.json must be a JSON object".into()));
     }
     keys(config, "", TOP, MOVED)?;
-    let groups: [(&str, &[&str], Moved); 3] = [
+    let groups: [(&str, &[&str], Moved); 4] = [
         ("owner", OWNER, &[]),
         ("review", REVIEW, &[("deepReviewEstimate", Some("review.deepAt"))]),
         ("triage", TRIAGE, &[]),
+        ("shortcut", SHORTCUT, &[]),
     ];
     for (group, known, moved) in groups {
         let value = &config[group];
@@ -166,6 +168,7 @@ pub struct Config {
     pub triage: Triage,
     pub ladder: Ladder,
     pub repos: RepoMap,
+    pub shortcut: Shortcut,
     // Work workers at once by host name, LOCAL for this machine, which is always set: a
     // paired host with no entry, or 0, takes no work.
     pub slots: BTreeMap<String, i64>,
@@ -216,6 +219,13 @@ pub struct Triage {
     pub batch: i64,
 }
 
+// The Shortcut custom field whose value routes a story to a repo, by its name or ID, which
+// `repo map --value` looks its values up in; none unless set.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Shortcut {
+    pub field: Option<String>,
+}
+
 // TOLKSTER_CO_AUTHOR comes before `owner.coAuthor`.
 pub fn config(files: &Files, owner_id: String, home: &Path) -> Result<Config, Error> {
     let path = machines_file()?;
@@ -242,6 +252,7 @@ fn from_files(files: &Files, owner_id: String, home: &Path, co_author: Option<St
         triage: Triage { batch: whole(files, "/triage/batch", DEFAULT_TRIAGE_BATCH)? },
         ladder: Ladder::from_config(files.get("/ladder"))?,
         repos: RepoMap::from_config(files.get("/repos"))?,
+        shortcut: Shortcut { field: files.string("/shortcut/field")?.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()) },
         slots: slots(files)?,
         timing: timing(files)?,
         release_pipeline: release_pipeline(files)?,

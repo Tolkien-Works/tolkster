@@ -270,6 +270,7 @@ pub struct Story {
     pub owner_ids: Vec<String>,
     pub estimate: Option<f64>,
     pub labels: Vec<Label>,
+    pub custom_fields: Vec<FieldValue>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
     pub completed_at: Option<String>,
@@ -279,6 +280,14 @@ pub struct Story {
 #[serde(default)]
 pub struct Label {
     pub name: String,
+}
+
+// A story's value in one custom field, by its ID: the field's own, never its name, which
+// changes.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct FieldValue {
+    pub value_id: String,
 }
 
 // A session's path, from a plain ID alone, so a named session never leaves it.
@@ -410,6 +419,27 @@ pub fn with_link(links: &[Link], label: &str, url: &str) -> Option<Value> {
 
 pub fn story(agent: &Agent, id: &str) -> Result<Story, Error> {
     decode(call(agent, Method::GET, &story_path(id)?, None, "story")?, "Shortcut's story")
+}
+
+// A custom field and its values, by ID and by name.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CustomField {
+    pub id: String,
+    pub name: String,
+    pub values: Vec<CustomValue>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CustomValue {
+    pub id: String,
+    pub value: String,
+}
+
+// The workspace's custom fields.
+pub fn custom_fields(agent: &Agent) -> Result<Vec<CustomField>, Error> {
+    decode(Value::Array(listed(call(agent, Method::GET, "/custom-fields", None, "custom fields")?)), "Shortcut's custom fields")
 }
 
 // The story's comments, as Shortcut answers them.

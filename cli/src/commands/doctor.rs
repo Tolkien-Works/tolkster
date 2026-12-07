@@ -245,7 +245,7 @@ pub fn mapping_checks(map: &RepoMap, repos: &[Repo], key: &str, projects: &Nodes
     // entry for one is left out as noise; an issue still open in one resolves through its
     // mapping all the same.
     for project in projects.nodes.iter().filter(|p| p.is_open()) {
-        let place = Place { team: Some(key.into()), project_id: Some(project.id.clone()), project: Some(project.name.clone()) };
+        let place = Place { team: Some(key.into()), project_id: Some(project.id.clone()), project: Some(project.name.clone()), values: Vec::new() };
         verdict(place, "project", &project.id, "the project", "no entry of \"repos\" maps it, and no one Orca repo is named after it");
     }
     let default = Place { team: Some(key.into()), ..Place::default() };
