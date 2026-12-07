@@ -68,6 +68,7 @@ chain, then takes its chain back.
 
 ## Invariants
 
+- Past ingress an issue is named only by its key, in every store, record, index, command and report; `sc-<n>`, in any case, is a story's identifier, never a Linear team's.
 - The record holds IDs, timestamps, enums and identifiers only, and a worker's model, a plain name from config.json checked on both sides. Times only move forward, so a late or repeated write can't take a record back.
 - A claim is judged stale by the TTL its holder took it with, never the next taker's.
 - Every claim that guards an action goes through `state::holding`.

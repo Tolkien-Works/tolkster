@@ -268,6 +268,9 @@ test("the store reconciles the fleet and keeps its command in flight", async () 
   const held = await loadRun(storage);
   assert.deepEqual(keptAtReset("machine:fleet:run", held), { ...newRun(), rev: held.rev, commandSeq: 1 });
   assert.equal(keptAtReset("machine:naps", { rev: 1, commandSeq: 2 }), undefined);
+  // An issue's store keeps its counters only under a key that names its tracker.
+  assert.equal(keptAtReset("machine:issue:0a1b-2c", { rev: 1, seq: 1, commandSeq: 2 }), undefined);
+  assert.equal((keptAtReset("machine:issue:linear:0a1b-2c", { rev: 1, seq: 1, commandSeq: 2 }) as { commandSeq: number }).commandSeq, 2);
   await fleetEvent(storage, { kind: "commandResult", command: "fleet.1", result: "ok" }, NOW + 31 * MIN, () => {});
   assert.deepEqual((await loadRun(storage)).idle, {});
 });

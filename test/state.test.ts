@@ -487,7 +487,7 @@ test("a delegation Tolkster made is kept per sub-issue, replaced by a later one,
 
 test("a reset keeps only the machines' counters, the context comments' and the delegations' records, and runs again after a failure", async () => {
   const storage = new MemoryStorage();
-  const issue = "0b1c2d3e-4f50-4a61-8b72-9c8d7e6f5a4b";
+  const issue = "linear:0b1c2d3e-4f50-4a61-8b72-9c8d7e6f5a4b";
   const request = (kind: string, state: string) => ({ facts: { request: { kind, at: "t" } }, machine: { state, version: 1, deadlines: [], stop: null } });
   const sessions = { "s-q": request("delegation", "queued"), "s-c": request("prompt", "claimed"), "s-d": request("start", "done") };
   const store = { ...newStore(issue), sessions, rev: 9, seq: 4, commandSeq: 7, facts: { ...newStore(issue).facts, notices: ["busy:x"] } };

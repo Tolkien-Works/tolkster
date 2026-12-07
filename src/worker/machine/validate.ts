@@ -20,7 +20,7 @@ import { CHECKS, COMMENT_KINDS, ISSUE_STATES, MERGE_STATES, PR_STATUSES, READERS
 // instead (REPO).
 const REPO_NAME = /^[^\u0000-\u001f\u007f-\u009f]{1,200}$/;
 // A command's ID: its issue, then its store's command counter.
-const COMMAND = /^(linear:[A-Za-z0-9][A-Za-z0-9-]{0,63}|shortcut:[1-9][0-9]{0,11})\.\d{1,12}$/;
+const COMMAND = new RegExp(String.raw`^${ISSUE_KEY.source.slice(1, -1)}\.\d{1,12}$`);
 // The triage machine's command's ID (triage.ts).
 const TRIAGE_COMMAND = /^triage\.\d{1,12}$/;
 // Orca's handle, behind `<host>@` on a remote host (cli/src/plain.rs, split_terminal).

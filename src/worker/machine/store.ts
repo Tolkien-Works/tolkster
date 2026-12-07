@@ -12,6 +12,7 @@
 //
 // Nothing here imports Cloudflare's runtime, so the tests can run it under Node.
 
+import { ISSUE_KEY } from "../../shared/issue-key.ts";
 import type { Timer } from "../alarm.ts";
 import { coordinate, dropPr, newCoordinator, reconcileSlots, type Coordinator, type Room } from "./coordinator.ts";
 import { newStore, retired } from "./ctx.ts";
@@ -77,9 +78,11 @@ const COORDINATOR_KIND: Kind<Coordinator> = { key: COORDINATOR, fresh: newCoordi
 
 // What a reset (storage.ts) keeps of the machines: each issue store's, the triage and fleet
 // machines' counters, which never go back, so a command ID, and the post Linear keys by it,
-// is never taken for an older one's. Undefined for anything else. A counter it can't read
-// fails the reset rather than start over.
+// is never taken for an older one's. Undefined for anything else, and for a store whose key
+// names no tracker, which nothing loads again. A counter it can't read fails the reset rather
+// than start over.
 export function keptAtReset(key: string, value: unknown): unknown {
+  if (key.startsWith(STORE) && !ISSUE_KEY.test(key.slice(STORE.length))) return undefined;
   const held = key.startsWith(STORE) || key === TRIAGE || key === RUN_KEY ? object(value, key) : null;
   const counter = (name: string) => whole(held![name], `${key} ${name}`, Number.MAX_SAFE_INTEGER);
   if (key.startsWith(STORE)) return { ...newStore(key.slice(STORE.length)), rev: counter("rev"), seq: counter("seq"), commandSeq: counter("commandSeq") };

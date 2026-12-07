@@ -628,7 +628,6 @@ Read as the request transitions are.
 
 ## Invariants
 
-- Past ingress an issue is named only by its key, in every store, record, index, command and report; `sc-<n>`, in any case, is a story's identifier, never a Linear team's.
 - A transition writes only with a compare-and-swap on its machine's version, so a replay or a race applies once.
 - At most one command is in flight per issue, besides a class 1 event's, and none for longer than three timeouts while `listen` is connected.
 - A waiting command is sent early only when what it names clears, and each early send after its first is spent, so it still ends.
