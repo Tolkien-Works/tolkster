@@ -85,6 +85,7 @@ trust src/worker/hosts.ts
 trust src/worker/relay.ts
 trust src/worker/events.ts
 trust src/worker/linear/events.ts
+trust src/worker/shortcut/events.ts
 trust src/worker/route.ts
 trust src/worker/listing.ts
 trust src/worker/intake.ts
@@ -177,7 +178,7 @@ Rust unit tests: `foo/tests.rs` or `foo/tests/`.
 - **No new dependency without the owner's approval** (crate, npm package or tool): ask
   with an `elicitation` and wait.
 - **Security checks live in code, never in prompts:** the owner check (ingress,
-  `src/worker/linear/`, `src/worker/machine/`, `request.rs`), the intake's correlation,
+  `src/worker/{linear,shortcut}/`, `src/worker/machine/`, `request.rs`), the intake's correlation,
   each command's check that it acts on its own issue (`command.rs`, `command/`, `executor.rs`), the
   claims (`state.rs`), the gate on a conversation turn's `tolkster` calls
   (`allowlist.rs`), and the plain shapes (`plain.rs`) that terminal lines, commands and

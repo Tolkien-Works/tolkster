@@ -61,6 +61,7 @@ Git and Node too: [the prerequisites](docs/setup.md#0-prerequisites) say which.
 - [Worker hosts](docs/hosts.md): setting one up, and what it holds.
 - [The agent harness](docs/harness.md): what a worker's agent is launched with.
 - [Linear's API](docs/linear-api.md): what each call costs of the hourly budget.
+- [Shortcut](docs/shortcut.md): stories delegated from Shortcut, and its install.
 - [Budgets, lanes and trying again](docs/budget.md): the gateway's waits and retries.
 - [The Worker's logs and traces](docs/observability.md): what the Worker logs.
 

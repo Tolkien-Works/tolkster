@@ -2,6 +2,7 @@
 
 ```
 Linear --agent session, Issue, Comment webhook--> Worker (Cloudflare): verify, acknowledge a session within 10 s
+Shortcut --agent session, observer webhook--> Worker: verify, acknowledge
 GitHub App --PR, push, status webhook--> Worker: verify
 Worker --events, IDs only--> Durable Object: the intake, the request and work machines, the coordinator, the triage machine
 Durable Object --command, over a WebSocket--> `tolkster listen`: start, message, resume or stop a worker, open a turn, read, post, reap
@@ -11,7 +12,7 @@ Claude worker --> `tolkster messages` / `activity` --> the session in Linear, as
 ```
 
 - **The Worker** (`src/worker`, TypeScript on Cloudflare) verifies each webhook and
-  turns it into events in its tracker's adapter (`src/worker/linear/`). Linear marks a
+  turns it into events in its tracker's adapter (`src/worker/linear/`, [`shortcut/`](shortcut.md)). Linear marks a
   session unresponsive without a first activity within 10 s, and the workstation may
   sleep, so the Worker answers with a fixed phrase ([voice](voice.md),
   [Realtime](realtime.md)). Anyone but the owner is refused.

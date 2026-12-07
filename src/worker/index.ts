@@ -8,11 +8,12 @@ import { buildOf, fetchBuild } from "./build.ts";
 import { codeShaped, credentialShaped } from "./hosts.ts";
 import { linear, type LinearEnv } from "./linear/ingress.ts";
 import { appToken, HANDED_LEFT_MS } from "./linear/token.ts";
+import { installed, shortcut, type ShortcutEnv } from "./shortcut/ingress.ts";
 import { type Answer, APP_KEY, APP_SECRETS, appRecord, type GitHubApp, forHosts, installationToken, isPurpose } from "./mint.ts";
 
 export { Relay } from "./relay.ts";
 
-export interface Env extends LinearEnv, GitHubApp {
+export interface Env extends LinearEnv, ShortcutEnv, GitHubApp {
   // The bearer secret `tolkster listen` connects with, and `tolkster` records its state with.
   REALTIME_SECRET: string;
   // The GitHub App's webhook secret.
@@ -49,9 +50,9 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 // Anything else is logged as "other": scanners' paths say nothing useful.
-const ROUTES = new Set(["/enrol", "/oauth/callback", "/realtime", "/state", "/token", "/webhooks/github", "/webhooks/linear"]);
+const ROUTES = new Set(["/enrol", "/oauth/callback", "/oauth/shortcut/callback", "/realtime", "/state", "/token", "/webhooks/github", "/webhooks/linear", "/webhooks/shortcut"]);
 
-const RELAY_ROUTES = new Set(["/enrol", "/realtime", "/state", "/webhooks/github"]);
+const RELAY_ROUTES = new Set(["/enrol", "/oauth/shortcut/callback", "/realtime", "/state", "/webhooks/github", "/webhooks/shortcut"]);
 
 async function handle(request: Request, url: URL, env: Env, ctx: ExecutionContext, trail: Fields): Promise<Response> {
   // Where Linear sends the browser after an admin approves the install. Tolkster
@@ -69,6 +70,8 @@ async function handle(request: Request, url: URL, env: Env, ctx: ExecutionContex
   if (url.pathname.startsWith("/build/")) return build(request, url, env, trail);
   if (url.pathname === "/webhooks/github") return github(request, env, trail);
   if (url.pathname === "/webhooks/linear") return linear(request, env, ctx, trail);
+  if (url.pathname === "/webhooks/shortcut") return shortcut(request, env, ctx, trail);
+  if (url.pathname === "/oauth/shortcut/callback") return installed(request, url, env, trail);
   return new Response("Not found", { status: 404 });
 }
 
@@ -162,6 +165,8 @@ async function callerOf(request: Request, env: Env, trail: Fields): Promise<stri
 // What a host trades its credential for, by POST /token's `for`: the Linear app token the
 // Worker acts with, never `rejected`, the one the host last had, or the owner's Claude token;
 // a GitHub App token for one `repo` and `purpose` (mint.ts), or the app's own record;
+// the Shortcut install's access token, with its workspace's slug and the agent's member ID,
+// which only the Worker holds, so the owner's machine asks for it too;
 // and which of the secrets it hands out the Worker lacks (`missing`). The owner's machine,
 // with the realtime secret, holds its own Linear and Claude credentials, so it may ask for
 // the rest alone. Tokens go in the body alone, never in the log line.
@@ -176,7 +181,7 @@ async function token(request: Request, env: Env, trail: Fields): Promise<Respons
     return refuse(trail, 400, "malformed", "Malformed body");
   }
   const kind = ask.for;
-  if (typeof kind !== "string" || !Object.hasOwn(NEEDS, kind)) return refuse(trail, 400, "unknown_for", "Unknown token");
+  if (typeof kind !== "string" || (!Object.hasOwn(NEEDS, kind) && kind !== "shortcut")) return refuse(trail, 400, "unknown_for", "Unknown token");
   trail.for = kind;
   if (caller !== null) {
     const host = await ownerRelay(env).host(caller);
@@ -188,6 +193,12 @@ async function token(request: Request, env: Env, trail: Fields): Promise<Respons
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   const missing = [...new Set(Object.values(NEEDS).flat())].filter((name) => !env[name]);
   if (kind === "missing") return json({ missing });
+  // Shortcut is optional, so its secrets are never `missing`: unset, it isn't installed.
+  if (kind === "shortcut") {
+    const tokens = env.SHORTCUT_CLIENT_ID && env.SHORTCUT_CLIENT_SECRET ? await ownerRelay(env).shortcutToken() : null;
+    if (tokens === null) return refuse(trail, 409, "not_installed", "Shortcut isn't installed");
+    return json({ token: tokens.access_token, expiresAt: tokens.access_token_expires_at, slug: tokens.workspace2_slug, memberId: tokens.permission_id });
+  }
   const lacking = NEEDS[kind as keyof typeof NEEDS].filter((name) => !env[name]);
   if (lacking.length > 0) {
     trail.reason = "not_configured";
