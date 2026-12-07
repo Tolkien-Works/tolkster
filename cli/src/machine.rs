@@ -20,7 +20,7 @@ use crate::hosts::{Fleet, MAX_SLOTS};
 use crate::gateway::Failure;
 use crate::plain::split_repo;
 use crate::json::{non_empty, str};
-use crate::plain::{BranchName, CommandId, Id, IssueKey, Sha, Terminal, Time, WorktreeId, plain_host};
+use crate::plain::{BranchName, CommandId, Id, IssueKey, TrackedId, Sha, Terminal, Time, WorktreeId, plain_host};
 // Defined in trace, the lower layer, which logs them.
 pub use crate::trace::{Answer as Outcome, Waiting};
 
@@ -254,6 +254,9 @@ pub enum Order {
 pub struct Command {
     pub id: CommandId,
     pub kind: Kind,
+    // The issue's key as the Durable Object sent it, which a report names it by, and the
+    // Linear issue's ID it names.
+    pub issue: TrackedId,
     pub issue_id: Id,
     pub identifier: IssueKey,
     pub version: u64,
@@ -284,10 +287,16 @@ fn queued(args: &Value) -> Option<Queued> {
     };
     let blockers = match queued.get("blockers") {
         None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(items)) => items.iter().map(|b| b.as_str().and_then(Id::parse)).collect::<Option<_>>()?,
+        Some(Value::Array(items)) => items.iter().map(|b| b.as_str().and_then(linear_issue)).collect::<Option<_>>()?,
         Some(_) => return None,
     };
     Some(Queued { waiting, blockers, at: str(queued, "/at").and_then(Time::parse)? })
+}
+
+// The Linear issue's ID an issue's key in a command's args names; None for another
+// tracker's, which this CLI doesn't work.
+fn linear_issue(key: &str) -> Option<Id> {
+    TrackedId::parse(key)?.linear_id()
 }
 
 // None for anything but a command, such as a base tip or "pong"; Err for a command whose
@@ -319,23 +328,32 @@ pub fn parse_base(value: &Value) -> Option<Result<BaseTip, String>> {
 fn envelope(value: &Value) -> Result<Command, String> {
     let id = str(value, "/id").and_then(CommandId::parse).ok_or("a command without a plain id")?;
     let kind = value.get("kind").and_then(|k| serde_json::from_value::<Kind>(k.clone()).ok()).ok_or_else(|| format!("{id}: a command of an unknown kind"))?;
-    let issue_id = str(value, "/issueId").and_then(Id::parse).ok_or_else(|| format!("{id}: a command without a plain issue id"))?;
     // The triage machine's and the fleet's commands, and only they, carry `triage` or `fleet` for both.
     let own = match kind {
         Kind::StartTriage | Kind::ObserveTriage => Some(TRIAGE),
         Kind::MakeHost | Kind::WakeHost | Kind::SuspendHost | Kind::UpdateHost | Kind::DestroyHost => Some(FLEET),
         _ => None,
     };
+    let issue = str(value, "/issueId")
+        .and_then(|i| match own {
+            Some(own) => (i == own).then(|| TrackedId::machine(own)),
+            None => TrackedId::parse(i),
+        })
+        .ok_or_else(|| format!("{id}: a command without a plain issue key"))?;
     let identifier = str(value, "/identifier")
         .and_then(|i| match own {
-            Some(own) => (i == own && issue_id == own).then(|| IssueKey::machine(own)),
+            Some(own) => (i == own).then(|| IssueKey::machine(own)),
             None => IssueKey::parse(i),
         })
         .ok_or_else(|| format!("{id}: a command without a plain identifier"))?;
     let version = value.get("version").and_then(Value::as_u64).ok_or_else(|| format!("{id}: a command without a version"))?;
     let urgent = value.get("urgent").and_then(Value::as_bool).unwrap_or(false);
-    let order = order(kind, value.get("args").unwrap_or(&Value::Null)).ok_or_else(|| format!("{id}: a {} command without its plain args", kind.name()));
-    Ok(Command { id, kind, issue_id, identifier, version, urgent, order, queued: queued(value.get("args").unwrap_or(&Value::Null)) })
+    // Only Linear's issues are worked: another tracker's command ends `failed`.
+    let (issue_id, order) = match own.map(Id::parse).unwrap_or_else(|| issue.linear_id()) {
+        Some(issue_id) => (issue_id, order(kind, value.get("args").unwrap_or(&Value::Null)).ok_or_else(|| format!("{id}: a {} command without its plain args", kind.name()))),
+        None => (Id::hex(0, 0), Err(format!("{id}: a command for {issue}, a tracker this CLI doesn't work"))),
+    };
+    Ok(Command { id, kind, issue, issue_id, identifier, version, urgent, order, queued: queued(value.get("args").unwrap_or(&Value::Null)) })
 }
 
 // Some(None) for a key missing or null, `parse` of its value otherwise; None for a value of
@@ -363,7 +381,7 @@ fn order(kind: Kind, args: &Value) -> Option<Order> {
             Some(_) => None,
         }
     };
-    let ids = |key: &str| -> Option<Vec<Id>> { list(key)?.into_iter().map(Id::parse).collect() };
+    let ids = |key: &str| -> Option<Vec<Id>> { list(key)?.into_iter().map(linear_issue).collect() };
     Some(match kind {
         Kind::ReadIssue => Order::ReadIssue,
         Kind::StartWorker => Order::StartWorker {
@@ -526,7 +544,7 @@ fn waits_on(waits: &Waits) -> (String, Value) {
 }
 
 pub fn result_line(command: &Command, finished: &Finished) -> String {
-    json!({ "report": "commandResult", "id": command.id, "issueId": command.issue_id, "version": command.version, "result": finished.outcome, "detail": finished.detail }).to_string()
+    json!({ "report": "commandResult", "id": command.id, "issueId": command.issue, "version": command.version, "result": finished.outcome, "detail": finished.detail }).to_string()
 }
 
 // `sequence` counts from 1 on each connection (src/worker/machine.ts, Report).
@@ -658,22 +676,22 @@ pub fn turn_idle(session_id: &str, terminal: &str, at: &str) -> Option<Value> {
 }
 
 pub fn chain_recorded(issue_id: &str, session_id: &str, run: &str, children: &[String]) -> Option<Value> {
-    let (issue_id, session_id, run) = (Id::parse(issue_id)?, Id::parse(session_id)?, Id::parse(run)?);
-    let children = children.iter().map(|c| Id::parse(c)).collect::<Option<Vec<_>>>()?;
+    let (issue_id, session_id, run) = (TrackedId::linear(&Id::parse(issue_id)?), Id::parse(session_id)?, Id::parse(run)?);
+    let children = children.iter().map(|c| Some(TrackedId::linear(&Id::parse(c)?))).collect::<Option<Vec<_>>>()?;
     Some(json!({ "op": "report", "report": "chainRecorded", "issueId": issue_id, "sessionId": session_id, "run": run, "children": children }))
 }
 
 // A worker's own report that it pushed its change to the default branch with no PR: the
 // issue, the worker's session, and the commit pushed.
 pub fn landed(issue_id: &str, session_id: &str, head: &str) -> Option<Value> {
-    let (issue_id, session_id, head) = (Id::parse(issue_id)?, Id::parse(session_id)?, Sha::parse(head)?);
+    let (issue_id, session_id, head) = (TrackedId::linear(&Id::parse(issue_id)?), Id::parse(session_id)?, Sha::parse(head)?);
     Some(json!({ "op": "report", "report": "landed", "issueId": issue_id, "sessionId": session_id, "head": head }))
 }
 
 // A worker's own report that GitHub refused auto-merge on its PR as mergeable already, so the
 // machine merges it: the issue, the worker's session, and the PR.
 pub fn merge_asked(issue_id: &str, session_id: &str, pr: u64) -> Option<Value> {
-    let (issue_id, session_id) = (Id::parse(issue_id)?, Id::parse(session_id)?);
+    let (issue_id, session_id) = (TrackedId::linear(&Id::parse(issue_id)?), Id::parse(session_id)?);
     (pr > 0).then(|| json!({ "op": "report", "report": "mergeAsked", "issueId": issue_id, "sessionId": session_id, "pr": pr }))
 }
 

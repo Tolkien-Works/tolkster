@@ -17,7 +17,7 @@ use crate::git::{self, Merge};
 use crate::orca::Orca;
 use crate::ports::Ports;
 use crate::config::repo_map::{Place, RepoMap};
-use crate::plain::{Id, IssueKey, RepoName, Time};
+use crate::plain::{Id, IssueKey, TrackedId, RepoName, Time};
 use crate::time::now_iso;
 use crate::state::{ClaimKind, ContextComment, Records, Store, claim_name, holding, new_token, new_uuid};
 use crate::trace::Context;
@@ -45,7 +45,7 @@ impl Closed {
 }
 
 pub fn parse_closed(issue: &ClosedIssue) -> Result<Closed, Error> {
-    let identifier = IssueKey::parse(&issue.identifier).ok_or_else(|| Error::Failed("an issue's identifier isn't plain".into()))?.upper();
+    let identifier = IssueKey::parse(&issue.identifier).ok_or_else(|| Error::Failed("an issue's identifier isn't plain".into()))?.canonical();
     let keys = |others: Vec<&Neighbour>, except: &[IssueKey]| {
         let mut keys: Vec<IssueKey> = others.into_iter().filter_map(open).filter(|i| *i != identifier && !except.contains(i)).collect();
         keys.sort();
@@ -63,7 +63,7 @@ fn open(other: &Neighbour) -> Option<IssueKey> {
     if other.state.kind.is_finished() || other.archived_at.is_some() {
         return None;
     }
-    Some(IssueKey::parse(&other.identifier)?.upper())
+    Some(IssueKey::parse(&other.identifier)?.canonical())
 }
 
 // Err says why not.
@@ -127,6 +127,7 @@ pub enum Wrote {
 // twice; a record whose create failed outright is replaced as a deleted comment's is.
 pub fn write_comment<R: Records>(records: &R, comments: &dyn Comments, issue_id: &Id, body: &str, seen: &Time, now: &dyn Fn() -> Result<Time, Error>, token: &str) -> Result<Option<Wrote>, Error> {
     let claims = [(comment_claim(issue_id), Some(COMMENT_HOLD))];
+    let issue_key = TrackedId::linear(issue_id);
     // Before the take, so the claim lapses no sooner than this measures.
     let taken = Instant::now();
     let outcome = holding(records, &claims, token, || {
@@ -152,13 +153,13 @@ pub fn write_comment<R: Records>(records: &R, comments: &dyn Comments, issue_id:
         if taken.elapsed() > COMMENT_HOLD - WRITE_TIME {
             return Err(Error::Failed("too little of the claim on the issue's context comment was left to write it".into()));
         }
-        records.set_context_comment(&ContextComment { issue_id: issue_id.to_string(), comment_id: comment_id.to_string(), at: now()?.to_string() })?;
+        records.set_context_comment(&ContextComment { issue_id: issue_key.clone(), comment_id: comment_id.to_string(), at: now()?.to_string() })?;
         // A write that failed may yet land: Ok, so the claim stays held until it lapses. Once
         // it has landed, the record's time is taken again, so a session that read the issue
         // while it was in flight finds it newer than its `--seen`.
         let written = if wrote == Wrote::Updated { comments.update(&comment_id, body) } else { comments.create(issue_id, &comment_id, body) };
         Ok(written.and_then(|()| {
-            records.set_context_comment(&ContextComment { issue_id: issue_id.to_string(), comment_id: comment_id.to_string(), at: now()?.to_string() })?;
+            records.set_context_comment(&ContextComment { issue_id: issue_key.clone(), comment_id: comment_id.to_string(), at: now()?.to_string() })?;
             Ok(wrote)
         }))
     })?;

@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::error::Error;
 use crate::estimates::Size;
-use crate::plain::{Id, Sha, Time, WorktreeId};
+use crate::plain::{Id, Sha, Time, TrackedId, WorktreeId};
 use crate::state::derived_uuid;
 use crate::sync::lock;
 use crate::time::{instant, iso, now_ms};
@@ -160,7 +160,7 @@ pub fn forwarded(value: &Value) -> Option<Result<(Id, Summary), String>> {
     if value.get("type")?.as_str()? != "timing" {
         return None;
     }
-    let issue = value.get("issueId").and_then(Value::as_str).and_then(Id::parse);
+    let issue = value.get("issueId").and_then(Value::as_str).and_then(TrackedId::parse).and_then(|key| key.linear_id());
     let summary = value.get("timing").cloned().and_then(|t| serde_json::from_value::<Summary>(t).ok()).filter(Summary::plain);
     Some(issue.zip(summary).ok_or_else(|| "a session's timing of the wrong shape".to_string()))
 }

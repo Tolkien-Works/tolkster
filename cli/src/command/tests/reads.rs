@@ -40,10 +40,10 @@ fn an_issues_read_is_the_machines_ids_enums_and_times() {
     assert_eq!(facts["state"], "open");
     assert_eq!(facts["triage"], false);
     assert_eq!(facts["stateChangedAt"], at(9));
-    assert_eq!(facts["blockers"], json!([{ "id": "id-5", "done": true, "updatedAt": at(3) }]));
+    assert_eq!(facts["blockers"], json!([{ "id": "linear:id-5", "done": true, "updatedAt": at(3) }]));
     // Only a sub-issue says whether it is in Triage, and the issue itself.
-    assert_eq!(facts["children"], json!([{ "id": "id-5", "done": false, "triage": false, "updatedAt": at(4) }, { "id": "id-5", "done": false, "triage": true, "updatedAt": at(6) }]));
-    assert_eq!(facts["parent"], json!({ "id": "p1", "delegated": true, "by": "chain", "state": "cancelled", "priority": 0, "updatedAt": at(5) }));
+    assert_eq!(facts["children"], json!([{ "id": "linear:id-5", "done": false, "triage": false, "updatedAt": at(4) }, { "id": "linear:id-5", "done": false, "triage": true, "updatedAt": at(6) }]));
+    assert_eq!(facts["parent"], json!({ "id": "linear:p1", "delegated": true, "by": "chain", "state": "cancelled", "priority": 0, "updatedAt": at(5) }));
     let kinds: Vec<&str> = facts["sessions"].as_array().unwrap().iter().map(|s| s["kind"].as_str().unwrap()).collect();
     // Someone else's session, which the Worker refused, isn't sent: it would count toward
     // which session a delegation asks.

@@ -19,6 +19,26 @@ fn identifiers_are_a_team_key_and_a_number() {
 }
 
 #[test]
+fn a_key_says_its_tracker_and_keeps_its_case_as_that_tracker_writes_it() {
+    for (key, tracker, canonical) in [("tw-7", Tracker::Linear, "TW-7"), ("SC1-7", Tracker::Linear, "SC1-7"), ("sc-7", Tracker::Shortcut, "sc-7"), ("SC-7", Tracker::Shortcut, "sc-7")] {
+        let key = IssueKey::parse(key).unwrap();
+        assert_eq!((key.tracker(), key.canonical().as_str()), (tracker, canonical));
+    }
+}
+
+#[test]
+fn an_issues_key_names_its_tracker_and_round_trips() {
+    for ok in ["linear:0a1b2c3d-0000-4000-8000-000000000001", "shortcut:42"] {
+        assert_eq!(TrackedId::parse(ok).map(String::from).as_deref(), Some(ok));
+    }
+    for bad in ["0a1b2c3d", "linear:", "linear:-x", "linear:a:b", "shortcut:0", "shortcut:4a", "shortcut:1234567890123", "jira:1", "triage"] {
+        assert!(TrackedId::parse(bad).is_none(), "{bad}");
+    }
+    assert_eq!(TrackedId::linear(&"i-1".into()).linear_id(), Some("i-1".into()));
+    assert_eq!(TrackedId::parse("shortcut:42").unwrap().linear_id(), None);
+}
+
+#[test]
 fn branches_are_refs_git_takes_as_names_not_options() {
     for ok in ["main", "sam/tw-7-add-a-thing", "the-small-simplifications-tw-225", "v1.2"] {
         assert!(plain_branch(ok), "{ok}");

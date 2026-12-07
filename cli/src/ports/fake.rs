@@ -303,7 +303,7 @@ impl RecordsPort for Records {
         Ok(self.context_comments.borrow().get(issue_id).cloned())
     }
     fn set_context_comment(&self, comment: &ContextComment) -> Result<(), Error> {
-        self.context_comments.borrow_mut().insert(comment.issue_id.clone(), comment.clone());
+        self.context_comments.borrow_mut().insert(comment.issue_id.linear_id().unwrap().to_string(), comment.clone());
         Ok(())
     }
 }

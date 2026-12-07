@@ -17,7 +17,7 @@ use crate::sessions::lookup::{ByDelegate, ChainTarget, FilingContext, MyWork, Up
 use crate::sessions::{lookup, workspace};
 use crate::machine::chain_recorded;
 use crate::state::{Delegation, State, new_uuid};
-use crate::plain::IssueKey;
+use crate::plain::{IssueKey, TrackedId};
 use crate::time::{iso, now_ms};
 
 pub const UPDATE: &[(&str, Kind)] = &[
@@ -223,8 +223,9 @@ pub fn issue_update(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
             if let Some(reason) = refuse_delegation(session, &data) {
                 return Err(Error::Failed(reason));
             }
-            let parent_issue_id = session.issue.as_ref().map(|i| i.id.clone()).unwrap_or_default();
-            let delegation = Delegation { issue_id: data.issue.id.clone(), parent_issue_id, session_id: session.id.clone(), at: iso(now_ms()) };
+            let key = |id: &str| TrackedId::of_linear(id).ok_or_else(|| Error::Failed("an issue's ID isn't plain".into()));
+            let parent_issue_id = key(session.issue.as_ref().map_or("", |i| &i.id))?;
+            let delegation = Delegation { issue_id: key(&data.issue.id)?, parent_issue_id, session_id: session.id.clone(), at: iso(now_ms()) };
             state_of(agent)?.delegate(&delegation)?;
             Some(data.viewer.id.clone())
         } else {
@@ -507,7 +508,7 @@ fn parse_blocks(values: &[String]) -> Result<Vec<(String, String)>, Error> {
     values
         .iter()
         .map(|value| {
-            let pair = value.split_once(':').and_then(|(sub, blocker)| Some((IssueKey::parse(sub)?.upper().into(), IssueKey::parse(blocker)?.upper().into())));
+            let pair = value.split_once(':').and_then(|(sub, blocker)| Some((IssueKey::parse(sub)?.canonical().into(), IssueKey::parse(blocker)?.canonical().into())));
             pair.ok_or_else(|| Error::Usage(format!("--block takes <sub-issue>:<blocker>, e.g. TW-3:TW-2: {value}")))
         })
         .collect()
@@ -657,7 +658,8 @@ pub fn issue_chain(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         // Each delegation is recorded in Tolkster's state before Linear starts the
         // sub-issue's session, so that session is trusted (Session::is_owners).
         for (issue_id, _) in &chain.delegate {
-            let delegation = Delegation { issue_id: issue_id.clone(), parent_issue_id: parent_issue_id.clone(), session_id: session.id.clone(), at: iso(now_ms()) };
+            let key = |id: &str| TrackedId::of_linear(id).ok_or_else(|| Error::Failed("an issue's ID isn't plain".into()));
+            let delegation = Delegation { issue_id: key(issue_id)?, parent_issue_id: key(&parent_issue_id)?, session_id: session.id.clone(), at: iso(now_ms()) };
             state_of(agent)?.delegate(&delegation)?;
             update_issue(agent, token, issue_id, json!({ "delegateId": viewer }))?;
         }

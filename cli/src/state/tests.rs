@@ -75,9 +75,9 @@ fn the_contract_fixture_reads_and_writes_as_this_does() {
     pins(&c["enums"]["rungFrom"], vec![RungFrom::Claim, RungFrom::NoEstimate, RungFrom::Worker]);
     let launch = || Launch::new(crate::harnesses::DEFAULT, "claude-opus-5-5", "medium");
     pins(&c["worker"], WorkerRecord { issue: "TW-1".into(), worktree_id: "r1::D:/wt/tw-1".into(), session_id: "s-1".into(), at: t(0), launch: launch(), rung_from: RungFrom::NoEstimate });
-    pins(&c["delegation"], Delegation { issue_id: "i-2".into(), parent_issue_id: "i-1".into(), session_id: "s-1".into(), at: t(0) });
+    pins(&c["delegation"], Delegation { issue_id: "linear:i-2".into(), parent_issue_id: "linear:i-1".into(), session_id: "s-1".into(), at: t(0) });
     pins(&c["checkout"], CheckoutRecord { repo_id: "r1".into(), worktree_id: "r1::D:/wt/conversations".into(), at: t(0) });
-    pins(&c["contextComment"], ContextComment { issue_id: "i-1".into(), comment_id: "c0c0c0c0-0000-4000-8000-000000000001".into(), at: t(0) });
+    pins(&c["contextComment"], ContextComment { issue_id: "linear:i-1".into(), comment_id: "c0c0c0c0-0000-4000-8000-000000000001".into(), at: t(0) });
     let mut triaging = c["triaging"].clone();
     triaging["op"] = "triaging".into();
     assert_eq!(triaging_body("s-1", "TW-1"), triaging);
@@ -139,7 +139,7 @@ fn holding_takes_the_claims_for_the_action_and_gives_them_back_only_when_it_fail
 #[test]
 fn an_unanswered_chain_is_an_error_and_a_refusal_takes_none() {
     let children = vec!["c-1".to_string(), "c-2".to_string()];
-    assert_eq!(chain_taken(&json!({ "taken": ["c-2", "other"] }), &children).unwrap(), vec!["c-2".to_string()]);
+    assert_eq!(chain_taken(&json!({ "taken": ["linear:c-2", "other"] }), &children).unwrap(), vec!["c-2".to_string()]);
     assert!(chain_taken(&json!({ "taken": [] }), &children).unwrap().is_empty());
     // Exit 1, not 3: nothing was delegated because nothing was answered.
     let unanswered = chain_taken(&json!({ "taken": null }), &children).unwrap_err();

@@ -378,7 +378,7 @@ fn parse_thread(data: &ThreadRead, owner_id: &str) -> Result<Thread, &'static st
     }
     let Some(issue) = &comment.issue else { return Err("not on an issue") };
     let (Some(issue_id), Some(identifier)) = (Id::parse(&issue.id), IssueKey::parse(&issue.identifier)) else { return Err("not on an issue") };
-    let identifier = identifier.upper();
+    let identifier = identifier.canonical();
     if issue.agent_sessions.nodes.iter().any(|s| s.app_user.id == viewer && s.comment.as_ref().is_some_and(|c| c.id == root.as_str())) {
         return Err("a session's thread");
     }

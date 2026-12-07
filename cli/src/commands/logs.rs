@@ -29,7 +29,7 @@ const SESSIONS: usize = 50;
 pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let parsed = parse(argv, OPTIONS, false)?;
     let session = parsed.non_empty("session").map(Id::check).transpose()?;
-    let issue = parsed.non_empty("issue").map(IssueKey::check).transpose()?.map(|key| key.upper());
+    let issue = parsed.non_empty("issue").map(IssueKey::check).transpose()?.map(|key| key.canonical());
     if session.is_none() && issue.is_none() {
         return Err(Error::Usage("logs takes --session <id>, --issue <TW-123> or both".into()));
     }

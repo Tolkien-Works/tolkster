@@ -116,9 +116,16 @@ plain!(
     "the ID has characters a command can't take"
 );
 plain!(
-    // An issue's identifier, `TW-192`.
+    // An issue's identifier, which says its tracker by its shape: a Linear issue's `TW-192`,
+    // a Shortcut story's `sc-192` (`IssueKey::tracker`).
     IssueKey, plain_identifier,
     "the identifier has characters a brief can't take"
+);
+plain!(
+    // An issue's key as the Durable Object stores and sends it, naming its tracker:
+    // `linear:<id>` or `shortcut:<number>` (src/shared/issue-key.ts, ISSUE_KEY).
+    TrackedId, plain_tracked_id,
+    "the issue's key names no tracker"
 );
 plain!(
     // A branch's name, as git takes one as a name, not an option.
@@ -179,10 +186,27 @@ impl Id {
     }
 }
 
+// The tracker an issue belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tracker {
+    Linear,
+    Shortcut,
+}
+
 impl IssueKey {
-    // Linear matches a key without case; a claim's name and a comparison don't.
-    pub fn upper(&self) -> IssueKey {
-        IssueKey(self.0.to_ascii_uppercase())
+    // Its tracker: `sc-<n>`, in any case, as a branch name lowers it, is a Shortcut story, so no
+    // Linear team keyed `SC` can be told from one; every other key is a Linear issue's.
+    pub fn tracker(&self) -> Tracker {
+        if self.0.get(..3).is_some_and(|head| head.eq_ignore_ascii_case("sc-")) { Tracker::Shortcut } else { Tracker::Linear }
+    }
+
+    // The key as its tracker writes it, `TW-192` or `sc-192`. Both trackers match a key
+    // without case; a claim's name and a comparison don't.
+    pub fn canonical(&self) -> IssueKey {
+        IssueKey(match self.tracker() {
+            Tracker::Linear => self.0.to_ascii_uppercase(),
+            Tracker::Shortcut => self.0.to_ascii_lowercase(),
+        })
     }
 
     // What the triage machine's or the fleet's commands carry for their identifier
@@ -192,6 +216,29 @@ impl IssueKey {
         IssueKey(name.to_string())
     }
 }
+
+impl TrackedId {
+    pub fn linear(id: &Id) -> TrackedId {
+        TrackedId(format!("{LINEAR}{id}"))
+    }
+
+    // The triage machine's or the fleet's, as their commands carry it (IssueKey::machine).
+    pub fn machine(name: &'static str) -> TrackedId {
+        TrackedId(name.to_string())
+    }
+
+    // A Linear issue's, from its ID as Linear wrote it; None for one that isn't plain.
+    pub fn of_linear(id: &str) -> Option<TrackedId> {
+        Id::parse(id).map(|id| TrackedId::linear(&id))
+    }
+
+    // The Linear issue's ID it names, None for another tracker's.
+    pub fn linear_id(&self) -> Option<Id> {
+        self.0.strip_prefix(LINEAR).and_then(Id::parse)
+    }
+}
+
+const LINEAR: &str = "linear:";
 
 impl WorktreeId {
     // `own`, as `host`'s Orca named it (None for this machine's), as Tolkster names it:
@@ -314,6 +361,14 @@ pub fn split_identifier(identifier: &str) -> Option<(&str, u64)> {
     let (key, number) = identifier.rsplit_once('-')?;
     let number = number.parse().ok()?;
     (!key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric())).then_some((key, number))
+}
+
+fn plain_tracked_id(key: &str) -> bool {
+    match key.split_once(':') {
+        Some(("linear", id)) => plain_id(id),
+        Some(("shortcut", number)) => (1..=12).contains(&number.len()) && !number.starts_with('0') && number.bytes().all(|b| b.is_ascii_digit()),
+        _ => false,
+    }
 }
 
 fn plain_identifier(identifier: &str) -> bool {

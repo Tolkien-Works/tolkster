@@ -59,8 +59,8 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     }
     // A finished issue is never pushed, though one an earlier run landed and completed is
     // still printed.
-    let stop = issue.state_type.is_finished().then(|| format!("{} is finished: nothing more lands for it", key.upper()));
-    let (sha, pushed) = match land_branch(run, ".", &branch, &key, &format!("{title} ({})", key.upper()), &body, stop.as_deref())? {
+    let stop = issue.state_type.is_finished().then(|| format!("{} is finished: nothing more lands for it", key.canonical()));
+    let (sha, pushed) = match land_branch(run, ".", &branch, &key, &format!("{title} ({})", key.canonical()), &body, stop.as_deref())? {
         Landing::Nothing => return nothing_to_do("nothing to land: HEAD changes nothing origin's default branch lacks"),
         Landing::Conflicts(paths) => {
             return print_exit(&json!({ "conflicts": paths }), CONFLICTS);
@@ -120,11 +120,11 @@ fn refusal(here: Here, manual_merge: bool, branch: Option<BranchName>, key: &Iss
         return Err("this repo lands through a PR: its \"land\" in config.json isn't \"direct\"; open one with tolkster pr create".into());
     }
     if manual_merge {
-        return Err(format!("{} is left for the owner to merge (manual-merge): open a PR with tolkster pr create", key.upper()));
+        return Err(format!("{} is left for the owner to merge (manual-merge): open a PR with tolkster pr create", key.canonical()));
     }
     match branch {
         Some(branch) if here.linked && git::issue_branch(&branch, key) => Ok(branch),
-        _ => Err(format!("land pushes only the branch of {}'s own worktree, and this checkout isn't it", key.upper())),
+        _ => Err(format!("land pushes only the branch of {}'s own worktree, and this checkout isn't it", key.canonical())),
     }
 }
 

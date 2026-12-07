@@ -176,7 +176,7 @@ pub fn landed(run: &mut Run, dir: &str, from: Option<&Sha>, to: &Sha) -> Result<
     for word in said.lines().filter_map(last_tag).flat_map(|tag| tag.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))) {
         let Some((team, number)) = word.split_once('-') else { continue };
         let named = team.starts_with(|c: char| c.is_ascii_alphabetic()) && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
-        if let Some(key) = IssueKey::parse(word).filter(|_| named).map(|key| key.upper())
+        if let Some(key) = IssueKey::parse(word).filter(|_| named).map(|key| key.canonical())
             && !keys.contains(&key)
         {
             keys.push(key);
