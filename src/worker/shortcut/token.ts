@@ -87,6 +87,22 @@ export async function postActivity(tokens: Kept, sessionId: string, turn: number
   }
 }
 
+// Turns the agent's sessions on in its workspace. Until they are, Shortcut sends the agent
+// only plain webhooks, and no assignment or mention opens a session. Safe to repeat. Whether
+// Shortcut took it; never throws.
+export async function enableSessions(tokens: Kept): Promise<boolean> {
+  const client = new ShortcutV4Client({ token: tokens.access_token, timeoutMs: 8000 });
+  const path = `/api/v4/${encodeURIComponent(tokens.workspace2_slug)}/agent-sessions/subscription`;
+  try {
+    await client.request({ path, method: "PUT", body: { enabled: true }, type: "application/json" as never, secure: true, format: "json" });
+    return true;
+  } catch (thrown) {
+    const status = (thrown as { status?: unknown } | null)?.status;
+    error("shortcut_sessions_not_enabled", { workspaceId: tokens.workspace2_id, status: typeof status === "number" ? status : null, error: typeof status === "number" ? null : describe(thrown) });
+    return false;
+  }
+}
+
 // A story's newest comments, newest first: one page, which holds any a delivery is for. A
 // story Shortcut no longer has has none. Otherwise throws, an answer of another shape
 // included, so a delivery that can't be read is delivered again.

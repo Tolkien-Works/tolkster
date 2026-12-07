@@ -25,7 +25,8 @@ triage, chains and the rebuild are Linear's alone.
   stories: the owner unassigns and reassigns it.
 - **The install** is OAuth, for one workspace. `/oauth/shortcut/callback` trades the code
   for the tokens, which the relay keeps and alone refreshes, one refresh at a time, keeping
-  any rotated refresh token. `/token`'s `for: "shortcut"` hands its access token, the
+  any rotated refresh token, then turns on the agent's sessions, without which Shortcut
+  opens none. `/token`'s `for: "shortcut"` hands its access token, the
   workspace's slug, both member IDs and `SHORTCUT_STATES` to `listen` and worker hosts
   alike: no machine holds Shortcut's credentials or a copy of the mapping.
 - **The CLI** (`cli/src/shortcut.rs`) acts on a story through the ports, picked by the issue
