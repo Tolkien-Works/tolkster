@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { describe, error, info, warn } from "./log.ts";
-import { linearKey } from "../shared/issue-key.ts";
-import { createActivity, type Delegated, IDENTIFIER as PLAIN_IDENTIFIER, readDelegated } from "../shared/linear.ts";
+import { ANY_IDENTIFIER, linearKey } from "../shared/issue-key.ts";
+import { createActivity, type Delegated, readDelegated } from "../shared/linear.ts";
 import { bringForward, earliest, runAll, type Timer } from "./alarm.ts";
 import type { Ingress } from "./events.ts";
 import { AWAY, NOT_HELD } from "./linear/decide.ts";
@@ -29,6 +29,8 @@ import { resetOnce, STORAGE_VERSION } from "./storage.ts";
 import { forwardTiming } from "./timing.ts";
 import { type LinearApp, withToken } from "./linear/token.ts";
 import { refusedSessions, tellRefused } from "./unanswered.ts";
+import { fromStoryChanges, stateMap, type StoryChange } from "./shortcut/events.ts";
+import { freshTokens, isKept, type Kept, oauth, type ShortcutApp, TOKENS as SHORTCUT_TOKENS } from "./shortcut/token.ts";
 
 // The owner's Durable Object: one instance, named after the owner. It holds the
 // workstation's WebSocket through the Hibernation API, so an idle connection costs
@@ -52,15 +54,18 @@ const fromSocket = (report: Report): boolean => report.report === "commandResult
 const isPrint = (socket: WebSocket): boolean => (socket.deserializeAttachment() as Attachment | null)?.print === true;
 
 
-export class Relay extends DurableObject<LinearApp> {
-  constructor(ctx: DurableObjectState, env: LinearApp) {
+export class Relay extends DurableObject<LinearApp & ShortcutApp> {
+  // The Shortcut refresh in flight, so two callers never spend one refresh token twice.
+  private shortcutRefreshing: Promise<Kept | null> | null = null;
+
+  constructor(ctx: DurableObjectState, env: LinearApp & ShortcutApp) {
     super(ctx, env);
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     // Before any event reads storage: one of another STORAGE_VERSION is reset, keeping only
     // the machines' counters, the context comments' records and the hosts' credentials, and
     // its alarm goes; the rebuild (rebuild.ts) is owed, and the alarm set for it.
     void ctx.blockConcurrencyWhile(async () => {
-      const keep = (key: string, value: unknown) => machinesKept(key, value) ?? recordsKept(key, value) ?? hostsKept(key, value);
+      const keep = (key: string, value: unknown) => machinesKept(key, value) ?? recordsKept(key, value) ?? hostsKept(key, value) ?? (key === SHORTCUT_TOKENS && isKept(value) ? value : undefined);
       const reset = await resetOnce(ctx.storage, keep, async () => {
         await ctx.storage.deleteAlarm();
         await oweRebuild(ctx.storage, Date.now(), true);
@@ -158,7 +163,7 @@ export class Relay extends DurableObject<LinearApp> {
   }
 
   private async remember(issueId: string, identifier: unknown): Promise<void> {
-    if (typeof identifier === "string" && PLAIN_IDENTIFIER.test(identifier)) await rememberIdentifier(this.ctx.storage, issueId, identifier, Date.now());
+    if (typeof identifier === "string" && ANY_IDENTIFIER.test(identifier)) await rememberIdentifier(this.ctx.storage, issueId, identifier, Date.now());
   }
 
   // Runs `work` on the machines, then sends what it left to send and brings the alarm
@@ -208,6 +213,32 @@ export class Relay extends DurableObject<LinearApp> {
     await acknowledgedAway(this.ctx.storage, issueId, sessionId, at, Date.now(), (c) => pending.push(...c));
     await this.dispatch(pending);
     await this.publish();
+  }
+
+  // The Shortcut install's tokens (shortcut/token.ts), kept over any before them.
+  async shortcutInstalled(tokens: Kept): Promise<void> {
+    await this.ctx.storage.put(SHORTCUT_TOKENS, tokens);
+    info("shortcut_installed", { workspaceId: tokens.workspace2_id });
+  }
+
+  // The Shortcut install's tokens, refreshed when near their expiry: null with no install, or
+  // one Shortcut no longer honours. One refresh runs at a time, which every caller shares.
+  async shortcutToken(): Promise<Kept | null> {
+    this.shortcutRefreshing ??= freshTokens(this.ctx.storage, Date.now(), (held) => oauth(this.env).refreshAccessToken(held)).finally(() => {
+      this.shortcutRefreshing = null;
+    });
+    return this.shortcutRefreshing;
+  }
+
+  // An observer delivery's story changes (shortcut/events.ts), mapped with the agent's member ID
+  // from the install and ingested: how many events it made. No install, no agent to tell
+  // apart, so none. Throws as `ingest` does.
+  async shortcutObserved(changes: StoryChange[], delivery: string, at: string, actorMemberId: string | null, ownerMemberId: string, states: string): Promise<number> {
+    const tokens = await this.ctx.storage.get<unknown>(SHORTCUT_TOKENS);
+    if (!isKept(tokens)) return 0;
+    const events = fromStoryChanges(changes, delivery, at, actorMemberId, ownerMemberId, tokens.permission_id, stateMap(states));
+    for (const event of events) await this.ingest([event], { issueId: event.issueId, identifier: `sc-${event.issueId.slice("shortcut:".length)}` });
+    return events.length;
   }
 
   // Whether `tolkster listen` holds a live connection (realtime.ts, `listening`). Read

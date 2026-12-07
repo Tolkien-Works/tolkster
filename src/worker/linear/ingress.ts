@@ -1,6 +1,6 @@
 import type { AgentSessionEventWebhookPayload } from "@linear/sdk/webhooks";
-import { linearKey } from "../../shared/issue-key.ts";
-import { clearDelegateMadeBy, createActivity, IDENTIFIER, LINEAR_ID, type WebhookType } from "../../shared/linear.ts";
+import { ANY_IDENTIFIER, linearKey } from "../../shared/issue-key.ts";
+import { clearDelegateMadeBy, createActivity, LINEAR_ID, type WebhookType } from "../../shared/linear.ts";
 import { isFresh, SIGNATURE_HEADER, verifySignature } from "../../shared/signature.ts";
 import type { SessionEvent } from "../events.ts";
 import { deliveryId, describe, error, type Fields, info, refuse, warn } from "../log.ts";
@@ -140,9 +140,9 @@ async function comment(env: LinearEnv, payload: CommentPayload, delivery: string
   return new Response(null, { status: 200 });
 }
 
-// An issue's identifier as a webhook gave it, for the Durable Object to keep beside its ID.
+// An issue's identifier as a webhook gave it, either tracker's, for the Durable Object to keep beside its ID.
 function identified(issueId: string, identifier: unknown): { issueId: string; identifier: string } | null {
-  return typeof identifier === "string" && IDENTIFIER.test(identifier) ? { issueId, identifier } : null;
+  return typeof identifier === "string" && ANY_IDENTIFIER.test(identifier) ? { issueId, identifier } : null;
 }
 
 // A session's event is ingested inside `waitUntil`: a mention's start from the first, beside its
@@ -154,9 +154,10 @@ function identified(issueId: string, identifier: unknown): { issueId: string; id
 const INGEST_TRIES = 3;
 const INGEST_RETRY_MS = 2000;
 
-// Whether the relay took the event. Linear has had its answer, so nothing delivers it again: a
-// failure is tried again here, which the intake's dedupe makes safe. Never throws.
-async function ingestSession(env: LinearEnv, event: SessionEvent, identifier: string | null, started: number): Promise<boolean> {
+// Whether the relay took the event. The tracker has had its answer, so nothing delivers it again: a
+// failure is tried again here, which the intake's dedupe makes safe. Never throws. Shortcut's
+// adapter ingests its sessions through this too.
+export async function ingestSession(env: LinearEnv, event: SessionEvent, identifier: string | null, started: number): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
     try {
       await relay(env).ingest([event], identified(event.issueId, identifier));
@@ -218,4 +219,4 @@ async function act(env: LinearEnv, payload: AgentSessionEventWebhookPayload, dec
 // How long the acknowledgement waits for the relay to say whether anything is listening:
 // the relay answers from its sockets alone, in milliseconds, and Linear allows ten
 // seconds for the first activity.
-const PRESENCE_DEADLINE_MS = 2000;
+export const PRESENCE_DEADLINE_MS = 2000;
