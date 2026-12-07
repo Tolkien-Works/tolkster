@@ -19,10 +19,9 @@
 use crate::error::Error;
 use crate::estimates::Scale;
 use crate::github::Reader;
-use serde_json::Value;
 
-use crate::issue_state::{Review, WorkflowState};
-use crate::linear::{ActivityInput, CreatedIssue, IssueRef, PlanInput, Ref, Relation, Reply, StateType};
+use crate::linear::{Ref, Reply};
+use crate::tracker::{ActivityInput, CreatedIssue, IssueInput, IssueRef, PlanInput, Relation, Review, StateType};
 use crate::orca::Orca;
 use crate::plain::{CommandId, Id, IssueKey, Time};
 use crate::config::repo_map::Place;
@@ -113,9 +112,9 @@ pub trait Calls {
     #[track_caller]
     fn issue_ref(&self, id: &str) -> Result<IssueRef, Error>;
     #[track_caller]
-    fn create_issue(&self, input: Value) -> Result<CreatedIssue, Error>;
+    fn create_issue(&self, input: &IssueInput) -> Result<CreatedIssue, Error>;
     #[track_caller]
-    fn update_issue(&self, issue_id: &str, input: Value) -> Result<(), Error>;
+    fn update_issue(&self, issue_id: &str, input: &IssueInput) -> Result<(), Error>;
     // Issue `a` related to `b`: `Relation::BlockedBy` is "a is blocked by b".
     #[track_caller]
     fn relate(&self, relation: Relation, a: &str, b: &str) -> Result<(), Error>;
@@ -136,10 +135,10 @@ pub trait Calls {
     // (`issue_state::complete_issue`).
     #[track_caller]
     fn complete(&self, issue_id: &str) -> Result<bool, Error>;
-    // Updated as `decide` says from its state as read just before, or left when it says None:
-    // whether it was updated (`issue_state::guarded_update`).
+    // Updated as `decide` says from its state's type as read just before, or left when it says
+    // None: whether it was updated (`issue_state::guarded_update`).
     #[track_caller]
-    fn guarded_update(&self, issue_id: &str, decide: &mut dyn FnMut(&WorkflowState) -> Result<Option<Value>, Error>) -> Result<bool, Error>;
+    fn guarded_update(&self, issue_id: &str, decide: &mut dyn FnMut(StateType) -> Result<Option<IssueInput>, Error>) -> Result<bool, Error>;
 }
 
 // What `listen`'s commands, and a worker's setup, read from the tracker and post there, with

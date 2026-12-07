@@ -1,5 +1,5 @@
 use super::*;
-use crate::linear::Kind;
+use crate::tracker::Kind;
 use crate::request;
 use crate::request::tests::{OWNER, at, mentioned, prompt, redelegated, said, session, stop};
 

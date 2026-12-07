@@ -1,5 +1,5 @@
 use super::*;
-use crate::linear::PlanStep;
+use crate::tracker::PlanStep;
 
 fn argv(args: &[&str]) -> Vec<String> {
     args.iter().map(|a| a.to_string()).collect()
@@ -26,7 +26,7 @@ fn a_plan_is_read_from_a_json_array_of_steps() {
     let input = plan_from(r#"[{"content": "Read and plan", "status": "completed"}, {"content": " Write the code ", "status": "inProgress"}, {"content": "PR open, checks green", "status": "pending"}]"#).unwrap();
     assert_eq!(
         input,
-        PlanInput { agent_session_id: "s1".into(), steps: vec![step("Read and plan", "completed"), step("Write the code", "inProgress"), step("PR open, checks green", "pending")] }
+        PlanInput { session_id: "s1".into(), steps: vec![step("Read and plan", "completed"), step("Write the code", "inProgress"), step("PR open, checks green", "pending")] }
     );
 }
 

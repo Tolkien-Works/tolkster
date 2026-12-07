@@ -4,12 +4,12 @@
 
 use std::sync::Arc;
 
-use serde_json::Value;
 use ureq::Agent;
 
 use crate::error::Error;
-use crate::issue_state::{self, Review, Started, WorkflowState};
-use crate::linear::{self, ActivityInput, CreatedIssue, IssueRef, PlanInput, Relation, Reply, with_token};
+use crate::issue_state::{self, Started};
+use crate::linear::{self, Reply, with_token};
+use crate::tracker::{ActivityInput, CreatedIssue, IssueInput, IssueRef, PlanInput, Relation, Review, StateType};
 use crate::plain::{CommandId, Id, IssueKey};
 use crate::ports::{Begun, Calls, Candidate, CommentFacts, IssueFacts, Machines, Reaped, Tracker, TriageQueue, comment_facts};
 use crate::post;
@@ -115,12 +115,12 @@ impl Calls for Linear<'_> {
         as_app!(self.0, token => sessions::lookup::issue_ref(self.0, token, id))
     }
     #[track_caller]
-    fn create_issue(&self, input: Value) -> Result<CreatedIssue, Error> {
-        as_app!(self.0, token => linear::create_issue(self.0, token, input.clone()))
+    fn create_issue(&self, input: &IssueInput) -> Result<CreatedIssue, Error> {
+        as_app!(self.0, token => linear::create_issue(self.0, token, linear::issue_input(input)))
     }
     #[track_caller]
-    fn update_issue(&self, issue_id: &str, input: Value) -> Result<(), Error> {
-        as_app!(self.0, token => linear::update_issue(self.0, token, issue_id, input.clone()))
+    fn update_issue(&self, issue_id: &str, input: &IssueInput) -> Result<(), Error> {
+        as_app!(self.0, token => linear::update_issue(self.0, token, issue_id, linear::issue_input(input)))
     }
     #[track_caller]
     fn relate(&self, relation: Relation, a: &str, b: &str) -> Result<(), Error> {
@@ -147,8 +147,8 @@ impl Calls for Linear<'_> {
         as_app!(self.0, token => issue_state::complete_issue(self.0, token, issue_id))
     }
     #[track_caller]
-    fn guarded_update(&self, issue_id: &str, decide: &mut dyn FnMut(&WorkflowState) -> Result<Option<Value>, Error>) -> Result<bool, Error> {
-        as_app!(self.0, token => issue_state::guarded_update(self.0, token, issue_id, &mut *decide))
+    fn guarded_update(&self, issue_id: &str, decide: &mut dyn FnMut(StateType) -> Result<Option<IssueInput>, Error>) -> Result<bool, Error> {
+        as_app!(self.0, token => issue_state::guarded_update(self.0, token, issue_id, |current| Ok(decide(current.state_type)?.as_ref().map(linear::issue_input))))
     }
 }
 

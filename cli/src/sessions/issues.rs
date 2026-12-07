@@ -10,7 +10,8 @@ use serde_json::json;
 use ureq::Agent;
 
 use super::{Bodies, LABELS, SessionNode, finished_at, parse_session};
-use crate::linear::{IssueRef, Named, Nodes, Project, Ref, StateOf, StateType, TeamKey, identifier_filter, read_as};
+use crate::linear::{Named, Nodes, Project, Ref, StateOf, TeamKey, identifier_filter, read_as};
+use crate::tracker::{IssueRef, StateType};
 use crate::request::MANUAL_MERGE_LABEL;
 use crate::request::{Session, Thread, ThreadReply};
 use crate::error::Error;

@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::linear::StateType;
+use crate::tracker::StateType;
 use crate::error::Error;
 use crate::machine::{Command, Finished};
 use crate::orca::find_repo;

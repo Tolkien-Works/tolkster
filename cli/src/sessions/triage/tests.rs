@@ -1,6 +1,7 @@
 use super::*;
 use crate::json::decode;
-use crate::linear::{StateType, answer_to};
+use crate::linear::answer_to;
+use crate::tracker::StateType;
 
 #[test]
 fn a_triaged_issue_decodes_with_its_teams_id_and_states() {

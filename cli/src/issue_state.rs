@@ -9,7 +9,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use ureq::Agent;
 
-use crate::linear::{Nodes, Ref, Relation, StateType, read_with, update_issue, with_token};
+use crate::linear::{Nodes, Ref, read_with, update_issue, with_token};
+use crate::tracker::{Relation, Review, StateType};
 use crate::request::Issue;
 use crate::error::Error;
 use crate::plain::Commit;
@@ -176,26 +177,6 @@ pub fn verdict_target<'s>(states: &'s [WorkflowState], verdict: &Verdict) -> Res
 pub fn filing_target(states: &[WorkflowState], triage_on: bool) -> Result<&WorkflowState, Error> {
     let first = |state_type: StateType| states.iter().find(|s| s.state_type == state_type);
     triage_on.then(|| first(StateType::Triage)).flatten().or_else(|| first(StateType::Backlog)).ok_or_else(|| Error::Failed("the team has neither a triage nor a backlog state".into()))
-}
-
-// What `in_review` did, as the CLI prints it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Review {
-    Moved,
-    // Already in review, past it, or finished.
-    Unchanged,
-    // The team has no started state with "review" in its name.
-    NoReviewState,
-}
-
-impl Review {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Review::Moved => "moved",
-            Review::Unchanged => "unchanged",
-            Review::NoReviewState => "no review state",
-        }
-    }
 }
 
 // The first started state with "review" in its name, ignoring case. `doctor` judges a team

@@ -17,7 +17,7 @@ fn a_thought_takes_its_body_from_body() {
     let input = parse_activity(&argv(&["s1", "thought", "--body", "Reading the issue"]), no_file).unwrap();
     assert_eq!(
         input,
-        ActivityInput { agent_session_id: "s1".into(), content: text("thought", "Reading the issue"), ephemeral: false, id: None, options: vec![] }
+        ActivityInput { session_id: "s1".into(), content: text("thought", "Reading the issue"), ephemeral: false, id: None, options: vec![] }
     );
 }
 

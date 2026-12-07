@@ -6,7 +6,7 @@ use crate::cli::read_body;
 use crate::commands::messages::{own_reader, works_on};
 use crate::config::{files, owner};
 use crate::error::Error;
-use crate::linear::{ActivityContent, ActivityInput, ActivityType, Choice};
+use crate::tracker::{ActivityContent, ActivityInput, ActivityType, Choice};
 use crate::live::Linear;
 use crate::ports::Calls;
 use crate::machine::{Reader, worker_answered};
@@ -37,7 +37,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let files = files()?;
     let state = State::open(agent, &files)?;
     let owner = owner(&files)?;
-    let session = Linear(agent).session(&input.agent_session_id, Some(&state), Read::Answer(PENDING_ACTIVITIES))?;
+    let session = Linear(agent).session(&input.session_id, Some(&state), Read::Answer(PENDING_ACTIVITIES))?;
     // Only the owner's sessions, and Tolkster's own, even once their chain has stopped:
     // "Stopped." is said there too.
     if !session.is_owners(&owner) && !session.tolksters_own() {
@@ -122,7 +122,7 @@ fn parse_input(parsed: &Parsed, read_body: impl FnOnce(&str) -> Result<String, E
             return Err(Error::Usage("an action needs --action and --parameter".into()));
         };
         return Ok(ActivityInput {
-            agent_session_id: agent_session_id.into(),
+            session_id: agent_session_id.into(),
             content: ActivityContent::Action {
                 action: action.into(),
                 parameter: parameter.into(),

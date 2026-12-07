@@ -18,7 +18,7 @@ fn a_pair_reads_the_first_issues_relations_and_the_second_by_id() {
         "b": { "id": "i2", "identifier": "TW-2" },
     });
     let pair: Pair = decode(answer, "Linear's answer to Pair").unwrap();
-    assert_eq!(crate::linear::Relation::Blocks.find(&pair.a.relations, &pair.b.identifier), ["r1"]);
+    assert_eq!(crate::tracker::Relation::Blocks.find(&pair.a.relations, &pair.b.identifier), ["r1"]);
     let error = decode::<Pair>(json!({ "a": { "identifier": "TW-1" }, "b": null }), "Linear's answer to Pair").unwrap_err().to_string();
     assert_eq!(error, "Linear's answer to Pair didn't decode: it had no `id`");
 }

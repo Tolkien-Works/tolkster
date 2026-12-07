@@ -7,7 +7,7 @@
 
 use crate::brief::{self, Checkouts, Found, RUBRIC, open_session, reading_prompt};
 use crate::exec::Run;
-use crate::linear::{Relation, StateType};
+use crate::tracker::{Relation, StateType};
 use crate::error::Error;
 use crate::estimates::Scale;
 use crate::git::{self, Merge};

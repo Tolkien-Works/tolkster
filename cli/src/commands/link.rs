@@ -9,7 +9,7 @@ use crate::cli::{logged, print_exit};
 use crate::commands::asker::session_issue;
 use crate::config::{files, owner};
 use crate::error::Error;
-use crate::issue_state::Review;
+use crate::tracker::Review;
 use crate::linear::with_token;
 use crate::live::Linear;
 use crate::ports::Calls;

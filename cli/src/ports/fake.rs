@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::linear::{ActivityContent, ActivityInput, StateType};
+use crate::tracker::{ActivityContent, ActivityInput, StateType};
 use crate::config::{Config, Owner, Review, Triage};
 use crate::error::Error;
 use crate::estimates::Size;
@@ -121,7 +121,7 @@ impl Linear {
             ActivityContent::Text { kind, body } => (kind.as_str().to_string(), body.clone()),
             ActivityContent::Action { action, .. } => ("action".to_string(), action.clone()),
         };
-        self.posts.borrow_mut().push(Post { session_id: input.agent_session_id.clone(), kind, body, ephemeral: input.ephemeral, options: input.options.iter().map(|c| c.name).collect() });
+        self.posts.borrow_mut().push(Post { session_id: input.session_id.clone(), kind, body, ephemeral: input.ephemeral, options: input.options.iter().map(|c| c.name).collect() });
     }
 
     fn issue_of(&self, identifier: &str) -> Option<Issue> {

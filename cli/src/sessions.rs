@@ -26,7 +26,8 @@ use crate::issues::{Link, Relations};
 use crate::config::repo_map::Place;
 use crate::json::decode;
 use crate::plain::Id;
-use crate::linear::{ActivityType, Kind, Named, Nodes, PageInfo, Project, Ref, Relation, StateOf, StateType, answer_to, graphql, read_with, with_token};
+use crate::linear::{Named, Nodes, PageInfo, Project, Ref, StateOf, answer_to, graphql, read_with, with_token};
+use crate::tracker::{ActivityType, Kind, Relation, StateType};
 use crate::state::{Record, Records, State};
 
 // The fields every session query reads, with the newest `activities` activities: the
@@ -454,7 +455,7 @@ fn parse_own(node: &SessionNode, issue_node: Option<&IssueNode>) -> Session {
         .flat_map(|a| &a.nodes)
         .map(|a| {
             let typename = a.content.typename.as_str();
-            let activity_type = ActivityType::from_typename(typename);
+            let activity_type = crate::linear::activity_type(typename);
             // Anything Linear adds later reads as an answer.
             let kind = match (typename, activity_type) {
                 ("AgentActivityPromptContent", _) => Kind::Prompt,

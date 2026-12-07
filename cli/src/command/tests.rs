@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::*;
 use super::pr::{Open, pr_read};
 use super::read::{Ids, issue_read};
-use crate::linear::{ActivityType, StateType};
+use crate::tracker::{ActivityType, StateType};
 use crate::machine::Notice;
 use crate::orca::{Orca, Worktree};
 use crate::github::{Head, Pr, PrState};

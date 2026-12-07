@@ -1,4 +1,5 @@
 use super::*;
+use crate::tracker::PlanStep;
 
 // A rejected token is tried again twice at most, as neither of them was minted; any other
 // failure ends the call at once.
@@ -114,8 +115,8 @@ fn activities_sent_together_are_created_in_their_order() {
     let (names, query, variables) = activities_request(&[&thought, &action]);
     assert_eq!(names, ["a0", "a1"]);
     assert_eq!(query, "mutation AgentActivitiesCreate($a0: AgentActivityCreateInput!, $a1: AgentActivityCreateInput!) { a0: agentActivityCreate(input: $a0) { success } a1: agentActivityCreate(input: $a1) { success } }");
-    assert_eq!(variables["a0"], thought.to_json());
-    assert_eq!(variables["a1"], action.to_json());
+    assert_eq!(variables["a0"], activity_json(&thought));
+    assert_eq!(variables["a1"], activity_json(&action));
 }
 
 // A subcommand reads Linear through `sessions` and writes through a named mutation here,
@@ -160,4 +161,53 @@ fn a_mutations_payload_decodes_into_what_it_returns() {
 #[test]
 fn a_release_pipeline_is_created_continuous_on_its_team() {
     assert_eq!(release::pipeline_input("Tolkster", "t1"), json!({ "name": "Tolkster", "type": "continuous", "teamIds": ["t1"] }));
+}
+
+// Linear offers `select` options as buttons on an elicitation; with none, no signal is sent.
+#[test]
+fn an_elicitations_options_are_sent_as_a_select_signal() {
+    let plain = ActivityInput::text("s1", ActivityType::Elicitation, "Reply 'go'.", false);
+    assert_eq!(activity_json(&plain), json!({ "agentSessionId": "s1", "content": { "type": "elicitation", "body": "Reply 'go'." } }));
+    let input = ActivityInput { options: vec![&crate::voice::GO, &crate::voice::SKIP], ..plain };
+    assert_eq!(
+        activity_json(&input),
+        json!({
+            "agentSessionId": "s1",
+            "content": { "type": "elicitation", "body": "Reply 'go'." },
+            "signal": "select",
+            "signalMetadata": { "options": [{ "label": "Go", "value": "go" }, { "label": "Skip it", "value": "skip it" }] },
+        })
+    );
+}
+
+#[test]
+fn a_plan_is_sent_whole_as_agent_session_update_takes_it() {
+    let input = PlanInput {
+        session_id: "s1".into(),
+        steps: vec![PlanStep { content: "Read and plan".into(), status: "completed", until: None }, PlanStep { content: "Write the code".into(), status: "inProgress", until: Some("commit") }],
+    };
+    assert_eq!(
+        plan_json(&input),
+        json!({ "id": "s1", "input": { "plan": [
+            { "content": "Read and plan", "status": "completed" },
+            { "content": "Write the code", "status": "inProgress" },
+        ] } })
+    );
+}
+
+#[test]
+fn blocked_by_is_the_other_issue_blocking_this_one() {
+    assert_eq!(relation_input(Relation::Blocks, "a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "blocks" }));
+    assert_eq!(relation_input(Relation::BlockedBy, "a", "b"), json!({ "issueId": "b", "relatedIssueId": "a", "type": "blocks" }));
+    assert_eq!(relation_input(Relation::Related, "a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "related" }));
+    assert_eq!(relation_input(Relation::DuplicateOf, "a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "duplicate" }));
+}
+
+// A cleared field goes as null, one left alone not at all, and no empty label list is sent.
+#[test]
+fn an_issue_input_sends_only_what_it_changes() {
+    let input = IssueInput { title: Some("T".into()), estimate: Some(None), assignee: Some(None), project: Some(None), state: Some("s1".into()), added_labels: vec!["l1".into()], ..IssueInput::default() };
+    assert_eq!(issue_input(&input), json!({ "title": "T", "estimate": null, "assigneeId": null, "projectId": null, "stateId": "s1", "addedLabelIds": ["l1"] }));
+    let created = IssueInput { team: Some("t1".into()), parent: Some("p1".into()), estimate: Some(Some(3)), priority: Some(2), project: Some(Some("pr1".into())), labels: vec!["l2".into()], delegate: Some("u1".into()), ..IssueInput::default() };
+    assert_eq!(issue_input(&created), json!({ "teamId": "t1", "parentId": "p1", "estimate": 3, "priority": 2, "projectId": "pr1", "labelIds": ["l2"], "delegateId": "u1" }));
 }

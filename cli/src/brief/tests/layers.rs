@@ -4,7 +4,7 @@ use super::*;
 // layer or lower (docs/cli.md), so a type or helper lives in the lowest module that needs it.
 const LAYERS: [&str; 10] = [
     "error plain sync time json http args estimates cli",
-    "exec trace health gateway",
+    "exec trace health gateway tracker",
     "config credential harnesses",
     "git orca github linear trade wrangler cloudflare state",
     "machine request issues sessions issue_state voice hosts offline allowlist timing",

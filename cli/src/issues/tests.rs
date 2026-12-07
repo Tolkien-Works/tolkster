@@ -1,5 +1,6 @@
 use super::*;
 use crate::json::decode;
+use serde_json::json;
 
 #[test]
 fn priorities_take_linears_numbers_or_names() {
@@ -14,10 +15,10 @@ fn priorities_take_linears_numbers_or_names() {
 #[test]
 fn an_assignee_is_me_none_or_a_user_id() {
     let id = "7c1d9e20-4b3a-4f58-9a61-0d2e8f3b5c4c";
-    assert_eq!(assignee("me", "owner-1").unwrap(), json!("owner-1"));
-    assert_eq!(assignee(" ME ", "owner-1").unwrap(), json!("owner-1"));
-    assert_eq!(assignee("None", "owner-1").unwrap(), Value::Null);
-    assert_eq!(assignee(&id.to_ascii_uppercase(), "owner-1").unwrap(), json!(id));
+    assert_eq!(assignee("me", "owner-1").unwrap().as_deref(), Some("owner-1"));
+    assert_eq!(assignee(" ME ", "owner-1").unwrap().as_deref(), Some("owner-1"));
+    assert_eq!(assignee("None", "owner-1").unwrap(), None);
+    assert_eq!(assignee(&id.to_ascii_uppercase(), "owner-1").unwrap().as_deref(), Some(id));
     for text in ["", "chad", "7c1d9e20", "7c1d9e20-4b3a-4f58-9a61-0d2e8f3b5c4", "7c1d9e20-4b3a-4f58-9a61-0d2e8f3b5c4g"] {
         assert!(matches!(assignee(text, "owner-1"), Err(Error::Usage(_))), "{text}");
     }
@@ -25,8 +26,8 @@ fn an_assignee_is_me_none_or_a_user_id() {
 
 #[test]
 fn an_estimate_is_whole_points_or_none() {
-    assert_eq!(estimate("3").unwrap(), json!(3));
-    assert_eq!(estimate("none").unwrap(), Value::Null);
+    assert_eq!(estimate("3").unwrap(), Some(3));
+    assert_eq!(estimate("none").unwrap(), None);
     for text in ["1.5", "-2", "x", ""] {
         assert!(matches!(estimate(text), Err(Error::Usage(_))), "{text}");
     }
@@ -35,21 +36,13 @@ fn an_estimate_is_whole_points_or_none() {
 #[test]
 fn an_estimate_is_written_only_on_the_teams_scale() {
     let team = |kind: &str| -> Estimation { decode(json!({ "id": "t1", "issueEstimationType": kind, "issueEstimationExtended": false, "issueEstimationAllowZero": false }), "Linear's answer to Target").unwrap() };
-    assert!(check_estimate(&team("fibonacci"), &json!(5)).is_ok());
-    assert!(matches!(check_estimate(&team("fibonacci"), &json!(4)), Err(Error::Usage(_))));
-    assert!(matches!(check_estimate(&team("exponential"), &json!(5)), Err(Error::Usage(_))));
-    assert!(matches!(check_estimate(&team("notUsed"), &json!(1)), Err(Error::Usage(_))));
+    assert!(check_estimate(&team("fibonacci"), Some(5)).is_ok());
+    assert!(matches!(check_estimate(&team("fibonacci"), Some(4)), Err(Error::Usage(_))));
+    assert!(matches!(check_estimate(&team("exponential"), Some(5)), Err(Error::Usage(_))));
+    assert!(matches!(check_estimate(&team("notUsed"), Some(1)), Err(Error::Usage(_))));
     // Clearing it always may.
-    assert!(check_estimate(&team("notUsed"), &Value::Null).is_ok());
-    assert!(matches!(check_estimate(&team("cubits"), &json!(1)), Err(Error::Failed(_))));
-}
-
-#[test]
-fn blocked_by_is_the_other_issue_blocking_this_one() {
-    assert_eq!(Relation::Blocks.input("a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "blocks" }));
-    assert_eq!(Relation::BlockedBy.input("a", "b"), json!({ "issueId": "b", "relatedIssueId": "a", "type": "blocks" }));
-    assert_eq!(Relation::Related.input("a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "related" }));
-    assert_eq!(Relation::DuplicateOf.input("a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "duplicate" }));
+    assert!(check_estimate(&team("notUsed"), None).is_ok());
+    assert!(matches!(check_estimate(&team("cubits"), Some(1)), Err(Error::Failed(_))));
 }
 
 #[test]
@@ -85,8 +78,8 @@ fn states_and_labels_are_picked_by_name_ignoring_case() {
         { "id": "p2", "name": "Tolkster", "completedAt": "2026-09-01T00:00:00.000Z", "canceledAt": null },
         { "id": "p3", "name": "Old", "completedAt": null, "canceledAt": "2026-09-01T00:00:00.000Z" },
     ]), "Linear's answer to Projects").unwrap();
-    assert_eq!(pick_project(&projects, "tolkster").unwrap(), json!("p1"));
-    assert_eq!(pick_project(&projects, " None ").unwrap(), Value::Null);
+    assert_eq!(pick_project(&projects, "tolkster").unwrap().as_deref(), Some("p1"));
+    assert_eq!(pick_project(&projects, " None ").unwrap(), None);
     assert!(matches!(pick_project(&projects, "Nobody's"), Err(Error::Failed(_))));
     assert!(matches!(pick_project(&projects, "old"), Err(Error::Failed(_))));
 

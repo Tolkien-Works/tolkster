@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 
 use crate::error::Error;
-use crate::linear::Choice;
+use crate::tracker::Choice;
 use crate::plain::{Id, IssueKey, Line};
 
 const VOICE: &str = include_str!("../../src/shared/voice.json");
@@ -189,7 +189,7 @@ pub fn couldnt(what: &str, orca: bool) -> String {
     format!("{}{what}{TRY_AGAIN}", if orca { ORCA_FAILED } else { "" })
 }
 
-// The options an elicitation offers (`linear::Choice`).
+// The options an elicitation offers (`crate::tracker::Choice`).
 pub static GO: Choice = Choice { name: "go", label: "Go", value: "go" };
 pub static APPROVE: Choice = Choice { name: "approve", label: "Approve plan", value: "go" };
 pub static SKIP: Choice = Choice { name: "skip", label: "Skip it", value: "skip it" };

@@ -2,19 +2,12 @@
 // relations that `sessions.rs`, `triage.rs` and `context.rs` share.
 
 use serde::Deserialize;
-use serde_json::{Value, json};
 
 use crate::error::Error;
 use crate::estimates::{Estimation, Scale};
 use crate::issue_state::WorkflowState;
-use crate::linear::{Nodes, Ref, Relation};
-
-// `value` under `key` in a mutation's input, when there is one.
-pub fn put(input: &mut serde_json::Map<String, Value>, key: &str, value: Option<impl serde::Serialize>) {
-    if let Some(value) = value {
-        input.insert(key.into(), json!(value));
-    }
-}
+use crate::linear::{Nodes, Ref};
+use crate::tracker::Relation;
 
 pub fn priority(text: &str) -> Result<u8, Error> {
     Ok(match text.trim().to_ascii_lowercase().as_str() {
@@ -27,29 +20,30 @@ pub fn priority(text: &str) -> Result<u8, Error> {
     })
 }
 
-pub fn estimate(text: &str) -> Result<Value, Error> {
+// None clears it.
+pub fn estimate(text: &str) -> Result<Option<u32>, Error> {
     let text = text.trim();
     if text.eq_ignore_ascii_case("none") {
-        return Ok(Value::Null);
+        return Ok(None);
     }
-    text.parse::<u32>().map(|n| json!(n)).map_err(|_| Error::Usage(format!("--estimate must be a whole number or none, not {text:?}")))
+    text.parse::<u32>().map(Some).map_err(|_| Error::Usage(format!("--estimate must be a whole number or none, not {text:?}")))
 }
 
-// An --assignee as Linear's `assigneeId`: `me` is the owner, `none` clears it, and anything
+// An --assignee's user ID: `me` is the owner, `none`, None, clears it, and anything
 // else must be a user's ID, as `tolkster members` prints it.
-pub fn assignee(text: &str, owner: &str) -> Result<Value, Error> {
+pub fn assignee(text: &str, owner: &str) -> Result<Option<String>, Error> {
     let text = text.trim();
     if text.eq_ignore_ascii_case("me") {
-        return Ok(json!(owner));
+        return Ok(Some(owner.into()));
     }
     if text.eq_ignore_ascii_case("none") {
-        return Ok(Value::Null);
+        return Ok(None);
     }
     let shaped = text.len() == 36 && text.chars().enumerate().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { c == '-' } else { c.is_ascii_hexdigit() });
     if !shaped {
         return Err(Error::Usage(format!("--assignee must be me, none or a user's ID from tolkster members, not {text:?}")));
     }
-    Ok(json!(text.to_ascii_lowercase()))
+    Ok(Some(text.to_ascii_lowercase()))
 }
 
 pub const RELATIONS: [(&str, Relation); 4] =
@@ -125,10 +119,10 @@ pub fn pick_state(states: &[WorkflowState], name: &str) -> Result<String, Error>
 }
 
 // Clearing an estimate is always allowed; a value only when it is on the team's scale.
-pub fn check_estimate(team: &Estimation, estimate: &Value) -> Result<(), Error> {
-    let Some(points) = estimate.as_u64() else { return Ok(()) };
+pub fn check_estimate(team: &Estimation, estimate: Option<u32>) -> Result<(), Error> {
+    let Some(points) = estimate else { return Ok(()) };
     let scale = Scale::of(team).ok_or_else(|| Error::Failed("the issue's team's estimate scale couldn't be read".into()))?;
-    scale.check(u32::try_from(points).unwrap_or(u32::MAX)).map_err(Error::Usage)
+    scale.check(points).map_err(Error::Usage)
 }
 
 // A label by name, on the team `team` or, without one, the workspace's.
@@ -160,11 +154,12 @@ pub fn pick_label(labels: &[Label], team_id: &str, name: &str) -> Result<String,
 }
 
 // A completed or cancelled project takes no new issues.
-pub fn pick_project(projects: &[TeamProject], name: &str) -> Result<Value, Error> {
+// None for `none`, which takes it out of its project.
+pub fn pick_project(projects: &[TeamProject], name: &str) -> Result<Option<String>, Error> {
     if name.trim().eq_ignore_ascii_case("none") {
-        return Ok(Value::Null);
+        return Ok(None);
     }
-    pick(projects.iter().filter(|p| p.is_open()).map(|p| (p.name.as_str(), p.id.as_str())), name, "open project").map(Value::from)
+    pick(projects.iter().filter(|p| p.is_open()).map(|p| (p.name.as_str(), p.id.as_str())), name, "open project").map(Some)
 }
 
 // The ID of the one candidate, by (name, ID), named `name`, ignoring case.
