@@ -31,8 +31,10 @@ fn a_host_finds_only_its_own_workers() {
 // missing or out of shape, for none, as in a conversation's turn or the owner's checkout.
 #[test]
 fn a_command_runs_for_the_worker_its_launch_names() {
-    let launch = |record: &WorkerRecord| launch_env(record).map(|(_, value)| Some(value));
-    let [worktree, issue] = launch(&record("TW-1", "mac@9f0c::/srv/wt/tw-1", None));
+    let launch = |record: &WorkerRecord| launch_env(record, crate::plain::Tracker::Shortcut).map(|(_, value)| Some(value));
+    let [worktree, issue, tracker] = launch(&record("TW-1", "mac@9f0c::/srv/wt/tw-1", None));
+    // Its tracker as its command line carried it, never read from the key.
+    assert_eq!(tracker.as_deref(), Some("shortcut"));
     assert_eq!(launched_of(worktree.clone(), issue.clone()), Some(Launched { worktree_id: "mac@9f0c::/srv/wt/tw-1".into(), root: "/srv/wt/tw-1".into(), issue: "TW-1".into() }));
     assert_eq!((launched_of(None, issue.clone()), launched_of(worktree.clone(), None)), (None, None));
     assert_eq!((launched_of(Some("not a worktree".into()), issue), launched_of(worktree, Some("not an issue".into()))), (None, None));

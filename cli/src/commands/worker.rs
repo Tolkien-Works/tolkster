@@ -38,7 +38,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let started = Started::default();
     let linear = LinearApp { agent, state: &state, owner_id: &config.owner.id, started: &started };
     let shortcut = ShortcutApp { agent, state: &state, owner_id: &config.owner.id };
-    let tracker: &dyn ports::Tracker = if worker.identifier.tracker() == Tracker::Shortcut { &shortcut } else { &linear };
+    let tracker: &dyn ports::Tracker = if worker.tracker == Tracker::Shortcut { &shortcut } else { &linear };
     let mut run = |program: &str, args: &[&str], dir: Option<&str>| run_command_with(&git, program, args, dir);
     let ready = set_up(&mut Host { config: &config, tracker, records: &state, github: &mut AppReader::new(agent, &|| {}), run: &mut run, dir: &dir, trust_file: &harness::settings_file()? }, &worker)?;
     // Before the agent's screen, in this terminal's scrollback: never Linear's.

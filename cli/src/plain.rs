@@ -193,17 +193,33 @@ pub enum Tracker {
     Shortcut,
 }
 
+impl Tracker {
+    // As a launch's command line and environment carry it (TRACKER_ENV).
+    pub fn name(self) -> &'static str {
+        match self {
+            Tracker::Linear => "linear",
+            Tracker::Shortcut => "shortcut",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Tracker> {
+        [Tracker::Linear, Tracker::Shortcut].into_iter().find(|tracker| tracker.name() == name)
+    }
+}
+
 impl IssueKey {
-    // Its tracker: `sc-<n>`, in any case, as a branch name lowers it, is a Shortcut story, so no
-    // Linear team keyed `SC` can be told from one; every other key is a Linear issue's.
-    pub fn tracker(&self) -> Tracker {
+    // The tracker of a key a person wrote, on a command line or as a branch name: `sc-<n>`, in
+    // any case, as a branch name lowers it, is a Shortcut story, and every other key a Linear
+    // issue's, as no Linear team keyed `SC` is taken (repo_map::story_team). Read only where the
+    // key was written: what a launch acts on carries its tracker (TrackedId, TRACKER_ENV).
+    pub fn written_tracker(&self) -> Tracker {
         if self.0.get(..3).is_some_and(|head| head.eq_ignore_ascii_case("sc-")) { Tracker::Shortcut } else { Tracker::Linear }
     }
 
     // The key as its tracker writes it, `TW-192` or `sc-192`. Both trackers match a key
     // without case; a claim's name and a comparison don't.
     pub fn canonical(&self) -> IssueKey {
-        IssueKey(match self.tracker() {
+        IssueKey(match self.written_tracker() {
             Tracker::Linear => self.0.to_ascii_uppercase(),
             Tracker::Shortcut => self.0.to_ascii_lowercase(),
         })

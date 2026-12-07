@@ -526,7 +526,7 @@ fn a_parents_resume_with_no_worktree_starts_a_new_orchestrator() {
         assert_eq!((resumed.outcome, &resumed.detail["launched"], &resumed.detail["worktree"]["id"]), (Outcome::Ok, &json!(true), &json!(WORKTREE)), "{why:?}");
         let launched = world.borrow().launched.clone();
         assert_eq!(launched.len(), 2, "{why:?}");
-        assert!(launched[1].1.starts_with("tolkster worker s1 --issue TW-1 ") && launched[1].1.contains(" --orchestrate") && launched[1].1.ends_with(&format!(" --then {then}")), "{why:?}: {}", launched[1].1);
+        assert!(launched[1].1.starts_with("tolkster worker s1 --issue TW-1 --tracker linear ") && launched[1].1.contains(" --orchestrate") && launched[1].1.ends_with(&format!(" --then {then}")), "{why:?}: {}", launched[1].1);
         assert!(linear.posted("elicitation").is_empty(), "{why:?}");
     }
     let (linear, records, world) = fakes();

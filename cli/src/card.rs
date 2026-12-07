@@ -1,11 +1,11 @@
 use ureq::Agent;
 
-use crate::cli::{ISSUE_ENV, WORKTREE_ENV, env};
+use crate::cli::{ISSUE_ENV, TRACKER_ENV, WORKTREE_ENV, env};
 use crate::config::files;
 use crate::exec::{self, run_command};
 use crate::harness::continued;
 use crate::orca::{self, Status};
-use crate::plain::{IssueKey, WorktreeId, inside};
+use crate::plain::{IssueKey, Tracker, WorktreeId, inside};
 use crate::state::{Records, State, WorkerRecord};
 
 // A worker's worktree card in Orca, whose comment the owner reads for where the worker is
@@ -38,9 +38,10 @@ pub struct Launched {
     pub issue: String,
 }
 
-// What `tolkster worker` puts in its agent's environment for `record`, the worker's.
-pub fn launch_env(record: &WorkerRecord) -> [(String, String); 2] {
-    [(WORKTREE_ENV.into(), record.worktree_id.to_string()), (ISSUE_ENV.into(), record.issue.clone())]
+// What `tolkster worker` puts in its agent's environment for `record`, the worker's, on
+// `tracker`, its command line's (live::worker_tracker).
+pub fn launch_env(record: &WorkerRecord, tracker: Tracker) -> [(String, String); 3] {
+    [(WORKTREE_ENV.into(), record.worktree_id.to_string()), (ISSUE_ENV.into(), record.issue.clone()), (TRACKER_ENV.into(), tracker.name().into())]
 }
 
 pub fn launched() -> Option<Launched> {

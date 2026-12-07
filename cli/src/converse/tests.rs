@@ -206,11 +206,10 @@ fn a_turn_skips_the_fetch_only_at_the_known_tip() {
 fn a_turn_runs_on_ids_a_time_and_a_quoted_path() {
     let brief = PathBuf::from("C:/Users/Sam Smith/briefs/TW-1-s1.md");
     let (session_id, agent_session, after) = (Id::from("s1"), Id::from("0a1b2c3d-0000-4000-8000-000000000001"), Time::from("2026-09-26T01:00:00.000Z"));
-    let issue = IssueKey::check("sc-42").unwrap();
-    let turn = Turn { session_id: &session_id, issue: &issue, agent_session: &agent_session, request: None, messages_after: Some(&after), brief: &brief, stale: false };
+    let turn = Turn { session_id: &session_id, tracker: Tracker::Shortcut, agent_session: &agent_session, request: None, messages_after: Some(&after), brief: &brief, stale: false };
     assert_eq!(
         turn.command().unwrap().as_str(),
-        "tolkster converse s1 --issue sc-42 --agent-session 0a1b2c3d-0000-4000-8000-000000000001 --messages-after 2026-09-26T01:00:00.000Z --brief \"C:/Users/Sam Smith/briefs/TW-1-s1.md\""
+        "tolkster converse s1 --tracker shortcut --agent-session 0a1b2c3d-0000-4000-8000-000000000001 --messages-after 2026-09-26T01:00:00.000Z --brief \"C:/Users/Sam Smith/briefs/TW-1-s1.md\""
     );
     // The first turn: nothing handled before it.
     assert!(!Turn { messages_after: None, ..turn }.command().unwrap().as_str().contains("--messages-after"));
@@ -233,8 +232,7 @@ fn a_turns_command_line_parses_back_to_the_turn() {
     let brief = PathBuf::from("C:/Users/Sam Smith/briefs/TW-1-s1.md");
     let (session_id, agent_session, after) = (Id::from("s1"), Id::from("0a1b2c3d-0000-4000-8000-000000000001"), Time::from("2026-09-26T01:00:00.000Z"));
     let request = Time::from("2026-09-26T01:01:00.000Z");
-    let issue = IssueKey::check("TW-1").unwrap();
-    let full = Turn { session_id: &session_id, issue: &issue, agent_session: &agent_session, request: Some(&request), messages_after: Some(&after), brief: &brief, stale: true };
+    let full = Turn { session_id: &session_id, tracker: Tracker::Linear, agent_session: &agent_session, request: Some(&request), messages_after: Some(&after), brief: &brief, stale: true };
     for turn in [
         Turn { request: None, messages_after: None, stale: false, ..full },
         Turn { messages_after: None, ..full },
@@ -245,37 +243,37 @@ fn a_turns_command_line_parses_back_to_the_turn() {
         let parsed = parse(&argv, &TURN_OPTIONS, true).unwrap();
         let back = ParsedTurn::parse(&parsed).unwrap().unwrap();
         let back = back.turn();
-        assert_eq!((back.session_id, back.issue, back.agent_session, back.request, back.messages_after, back.brief, back.stale), (turn.session_id, turn.issue, turn.agent_session, turn.request, turn.messages_after, turn.brief, turn.stale));
+        assert_eq!((back.session_id, back.tracker, back.agent_session, back.request, back.messages_after, back.brief, back.stale), (turn.session_id, turn.tracker, turn.agent_session, turn.request, turn.messages_after, turn.brief, turn.stale));
     }
 }
 
 #[test]
 fn a_turn_refuses_an_id_or_a_time_that_isnt_plain() {
-    for bad in [["s1", "--issue=sc-1", "--agent-session=-x", "--brief", "b.md"], ["s1; rm", "--issue=sc-1", "--agent-session=c1", "--brief", "b.md"], ["s1", "--issue=sc-1", "--agent-session=--dangerously-skip-permissions", "--brief", "b.md"], ["s1", "--issue=sc-1;rm", "--agent-session=c1", "--brief", "b.md"]] {
+    for bad in [["s1", "--tracker=shortcut", "--agent-session=-x", "--brief", "b.md"], ["s1; rm", "--tracker=shortcut", "--agent-session=c1", "--brief", "b.md"], ["s1", "--tracker=shortcut", "--agent-session=--dangerously-skip-permissions", "--brief", "b.md"], ["s1", "--tracker=sc-1", "--agent-session=c1", "--brief", "b.md"]] {
         let argv: Vec<String> = bad.map(String::from).into();
         let parsed = parse(&argv, &TURN_OPTIONS, true).unwrap();
         assert!(ParsedTurn::parse(&parsed).is_err(), "{bad:?}");
     }
     for after in ["--all", "now"] {
-        let argv: Vec<String> = ["s1".to_string(), "--issue=sc-1".into(), "--agent-session=c1".into(), "--brief".into(), "b.md".into(), format!("--messages-after={after}")].into();
+        let argv: Vec<String> = ["s1".to_string(), "--tracker=shortcut".into(), "--agent-session=c1".into(), "--brief".into(), "b.md".into(), format!("--messages-after={after}")].into();
         let parsed = parse(&argv, &TURN_OPTIONS, true).unwrap();
         assert!(ParsedTurn::parse(&parsed).is_err(), "{after}");
     }
 }
 
 #[test]
-fn a_turns_commands_act_on_its_issues_tracker_and_a_workers_on_its_own() {
+fn a_launchs_commands_act_on_the_tracker_it_carried_and_never_guess_one() {
     use crate::live::tracker_of;
-    use crate::plain::Tracker;
-    let key = |k: &str| Some(k.to_string());
-    assert_eq!(tracker_of(None, key("sc-113664")), Tracker::Shortcut);
-    assert_eq!(tracker_of(None, key("TW-1")), Tracker::Linear);
-    // A worker's own issue decides, whatever a turn says.
-    assert_eq!(tracker_of(key("TW-1"), key("sc-1")), Tracker::Linear);
-    assert_eq!(tracker_of(key("sc-1"), None), Tracker::Shortcut);
-    // Nothing, or nothing in shape, is Linear, as the owner's checkout is.
-    assert_eq!(tracker_of(None, None), Tracker::Linear);
-    assert_eq!(tracker_of(None, key("sc-1; rm")), Tracker::Linear);
+    let carried = |name: &str| Some(name.to_string());
+    for launched in [true, false] {
+        assert_eq!(tracker_of(carried("shortcut"), launched).unwrap(), Tracker::Shortcut);
+        assert_eq!(tracker_of(carried("linear"), launched).unwrap(), Tracker::Linear);
+        // A key is no tracker.
+        assert!(tracker_of(carried("sc-1"), launched).is_err());
+    }
+    // A worker or a turn launched without one fails; only the owner's checkout takes Linear.
+    assert!(tracker_of(None, true).is_err());
+    assert_eq!(tracker_of(None, false).unwrap(), Tracker::Linear);
 }
 
 #[test]
@@ -335,10 +333,10 @@ fn a_thread_turn_takes_the_replies_after_the_newest_shown_up_to_its_request() {
 fn a_thread_turn_runs_on_ids_a_time_and_a_quoted_path() {
     let brief = PathBuf::from("C:/Users/Sam Smith/briefs/TW-1-c.md");
     let (root, request, after) = (Id::from(ROOT), Time::from("2026-09-26T01:02:00.000Z"), Time::from("2026-09-26T01:00:00.000Z"));
-    let turn = ThreadTurn { root: &root, request: &request, replies_after: Some(&after), brief: &brief, stale: false };
+    let turn = ThreadTurn { root: &root, tracker: Tracker::Linear, request: &request, replies_after: Some(&after), brief: &brief, stale: false };
     assert_eq!(
         turn.command().unwrap().as_str(),
-        format!("tolkster converse --thread {ROOT} --request 2026-09-26T01:02:00.000Z --replies-after 2026-09-26T01:00:00.000Z --brief \"C:/Users/Sam Smith/briefs/TW-1-c.md\"")
+        format!("tolkster converse --thread {ROOT} --tracker linear --request 2026-09-26T01:02:00.000Z --replies-after 2026-09-26T01:00:00.000Z --brief \"C:/Users/Sam Smith/briefs/TW-1-c.md\"")
     );
     assert!(!ThreadTurn { replies_after: None, ..turn }.command().unwrap().as_str().contains("--replies-after"));
     assert!(ThreadTurn { stale: true, ..turn }.command().unwrap().as_str().ends_with(" --stale"));

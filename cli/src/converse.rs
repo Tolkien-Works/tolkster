@@ -16,7 +16,7 @@ use crate::error::Error;
 use crate::git;
 use crate::orca::{Orca, Place, Terminal, Worktree, find_repo, open_terminals, terminal_worktrees};
 use crate::args::{Kind, Parsed};
-use crate::plain::{CommandLine, Id, IssueKey, Line, RepoName, Sha, Time, WorktreeId};
+use crate::plain::{CommandLine, Id, IssueKey, Line, RepoName, Sha, Time, TrackedId, Tracker, WorktreeId};
 use crate::ports::Ports;
 use crate::runtime::Checkouts;
 use crate::post::answer_key;
@@ -284,8 +284,8 @@ fn command_line(words: &str, brief: &Path, stale: bool) -> Result<CommandLine, E
 // The brief's path is quoted, so it is a `Line`, which holds no quote.
 pub struct Turn<'a> {
     pub session_id: &'a Id,
-    // The session's issue, whose tracker the turn reads and posts on.
-    pub issue: &'a IssueKey,
+    // The tracker the session's issue is on, which the turn reads and posts on.
+    pub tracker: Tracker,
     pub agent_session: &'a Id,
     // The request it opens for, which a hand-over of the same request repeats.
     pub request: Option<&'a Time>,
@@ -295,12 +295,12 @@ pub struct Turn<'a> {
     pub stale: bool,
 }
 
-pub const TURN_OPTIONS: [(&str, Kind); 6] = [("issue", Kind::String), ("agent-session", Kind::String), ("request", Kind::String), ("messages-after", Kind::String), ("brief", Kind::String), ("stale", Kind::Boolean)];
+pub const TURN_OPTIONS: [(&str, Kind); 6] = [("tracker", Kind::String), ("agent-session", Kind::String), ("request", Kind::String), ("messages-after", Kind::String), ("brief", Kind::String), ("stale", Kind::Boolean)];
 
 // A turn as `tolkster converse` reads it from its command line.
 pub struct ParsedTurn {
     pub session_id: Id,
-    pub issue: IssueKey,
+    pub tracker: Tracker,
     pub agent_session: Id,
     pub request: Option<Time>,
     pub messages_after: Option<Time>,
@@ -309,20 +309,24 @@ pub struct ParsedTurn {
 }
 
 impl ParsedTurn {
-    // None when the session, its issue, the agent session or the brief is missing.
+    // None when the session, its tracker, the agent session or the brief is missing.
     pub fn parse(parsed: &Parsed) -> Result<Option<ParsedTurn>, Error> {
-        let (Some(session_id), Some(issue), Some(agent_session), Some(brief)) = (parsed.first(), parsed.non_empty("issue"), parsed.non_empty("agent-session"), parsed.non_empty("brief")) else {
+        let (Some(session_id), Some(tracker), Some(agent_session), Some(brief)) = (parsed.first(), parsed.non_empty("tracker"), parsed.non_empty("agent-session"), parsed.non_empty("brief")) else {
             return Ok(None);
         };
         let (request, messages_after) = (parsed.non_empty("request").map(Time::check).transpose()?, parsed.non_empty("messages-after").map(Time::check).transpose()?);
-        let turn = ParsedTurn { session_id: turn_id(session_id)?, issue: IssueKey::check(issue)?, agent_session: turn_id(agent_session)?, request, messages_after, brief: PathBuf::from(brief), stale: parsed.flag("stale") };
+        let turn = ParsedTurn { session_id: turn_id(session_id)?, tracker: tracker_named(tracker)?, agent_session: turn_id(agent_session)?, request, messages_after, brief: PathBuf::from(brief), stale: parsed.flag("stale") };
         turn.turn().command()?;
         Ok(Some(turn))
     }
 
     pub fn turn(&self) -> Turn<'_> {
-        Turn { session_id: &self.session_id, issue: &self.issue, agent_session: &self.agent_session, request: self.request.as_ref(), messages_after: self.messages_after.as_ref(), brief: &self.brief, stale: self.stale }
+        Turn { session_id: &self.session_id, tracker: self.tracker, agent_session: &self.agent_session, request: self.request.as_ref(), messages_after: self.messages_after.as_ref(), brief: &self.brief, stale: self.stale }
     }
+}
+
+pub fn tracker_named(name: &str) -> Result<Tracker, Error> {
+    Tracker::named(name).ok_or_else(|| Error::Usage("a turn's --tracker is linear or shortcut".into()))
 }
 
 pub fn turn_id(id: &str) -> Result<Id, Error> {
@@ -333,7 +337,7 @@ impl Turn<'_> {
     pub fn command(&self) -> Result<CommandLine, Error> {
         let request = self.request.map_or(String::new(), |time| format!(" --request {time}"));
         let messages = self.messages_after.map_or(String::new(), |time| format!(" --messages-after {time}"));
-        command_line(&format!("tolkster converse {} --issue {} --agent-session {}{request}{messages} --brief", self.session_id, self.issue, self.agent_session), self.brief, self.stale)
+        command_line(&format!("tolkster converse {} --tracker {} --agent-session {}{request}{messages} --brief", self.session_id, self.tracker.name(), self.agent_session), self.brief, self.stale)
     }
 }
 
@@ -383,6 +387,8 @@ pub fn forget_turn(state: &State, session_id: &str, conversation: Option<Convers
 // root is a UUID, as Claude takes for a session's ID.
 pub struct ThreadTurn<'a> {
     pub root: &'a Id,
+    // The tracker the thread's issue is on, which the turn reads and posts on.
+    pub tracker: Tracker,
     pub request: &'a Time,
     pub replies_after: Option<&'a Time>,
     pub brief: &'a Path,
@@ -395,7 +401,7 @@ impl ThreadTurn<'_> {
             return Err(Error::Usage(format!("a thread's root isn't a UUID: {}", self.root)));
         }
         let after = self.replies_after.map_or(String::new(), |time| format!(" --replies-after {time}"));
-        command_line(&format!("tolkster converse --thread {} --request {}{after} --brief", self.root, self.request), self.brief, self.stale)
+        command_line(&format!("tolkster converse --thread {} --tracker {} --request {}{after} --brief", self.root, self.tracker.name(), self.request), self.brief, self.stale)
     }
 }
 
@@ -437,7 +443,8 @@ impl InThread {
 // the checkouts' lock, which a stop takes too, a turn already open by the thread's record, a
 // warm one or this command's run before, is handed the request (`handed_over`) and answered
 // with, as a session's is (executor::turn).
-pub fn thread_turn(config: &Config, ports: &mut Ports, root: &Id, issue_id: &str, request: &Time, after: Option<&Time>, beat: &dyn Fn()) -> Result<InThread, Error> {
+pub fn thread_turn(config: &Config, ports: &mut Ports, root: &Id, issue: &TrackedId, request: &Time, after: Option<&Time>, beat: &dyn Fn()) -> Result<InThread, Error> {
+    let (Some(issue_id), Some(tracker)) = (issue.own_id(), issue.tracker()) else { return Ok(InThread::Unanswered("on no tracker")) };
     let thread = match ports.tracker.thread(root)? {
         Ok(thread) => thread,
         Err(why) => return Ok(InThread::Unanswered(why)),
@@ -468,7 +475,7 @@ pub fn thread_turn(config: &Config, ports: &mut Ports, root: &Id, issue_id: &str
         let posted = ports.tracker.reply_once(&thread.issue_id, root, voice::NO_REPO, &answer_key(root, request))?;
         return Ok(InThread::NoRepo(posted));
     };
-    let (handle, behind) = open_thread_turn(config, ports, &thread, &repo, &repo_id, request, after, before.as_ref(), &terminals)?;
+    let (handle, behind) = open_thread_turn(config, ports, &thread, tracker, &repo, &repo_id, request, after, before.as_ref(), &terminals)?;
     Ok(InThread::Opened(handle, behind))
 }
 
@@ -494,11 +501,11 @@ fn handed_over(ports: &mut Ports, thread: &Thread, repo_id: &str, terminal: &str
 // (executor.rs), with `Checkouts::lock` held by the caller, and records its terminal under the thread's
 // root. Its terminal, and why its checkout couldn't be brought up to date, when it couldn't.
 #[allow(clippy::too_many_arguments)]
-fn open_thread_turn(config: &Config, ports: &mut Ports, thread: &Thread, repo: &str, repo_id: &str, request: &Time, after: Option<&Time>, before: Option<&Conversation>, terminals: &[Terminal]) -> Result<(String, Option<Error>), Error> {
+fn open_thread_turn(config: &Config, ports: &mut Ports, thread: &Thread, tracker: Tracker, repo: &str, repo_id: &str, request: &Time, after: Option<&Time>, before: Option<&Conversation>, terminals: &[Terminal]) -> Result<(String, Option<Error>), Error> {
     let repo = RepoName::check(repo)?;
     let brief = ThreadBrief { identifier: &thread.identifier, comment_id: &thread.root, repo: &repo, owner_name: &config.owner.name };
     let path = brief_path(&config.briefs_dir, &repo, &thread.identifier, &thread.root);
-    let turn = |stale| ThreadTurn { root: &thread.root, request, replies_after: after, brief: &path, stale };
+    let turn = |stale| ThreadTurn { root: &thread.root, tracker, request, replies_after: after, brief: &path, stale };
     // Checked before anything is written.
     turn(false).command()?;
     write_file(&path, &brief.render())?;

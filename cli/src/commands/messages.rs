@@ -101,7 +101,7 @@ pub fn own_reader(session_id: &str) -> Option<Reader> {
 // report, and one whose marked session's issue can't be read is none either.
 pub fn works_on(agent: &Agent, session: &Session) -> bool {
     let Some(marked) = coauthor::marked_session(&mut run_command, None) else { return false };
-    let issue_of_marked = || match worker_tracker() {
+    let issue_of_marked = || match worker_tracker().ok()? {
         Tracker::Linear => lookup::session_issue_id(agent, &marked).ok().flatten(),
         Tracker::Shortcut => Shortcut(agent).session(&marked, None, Read::Owner).ok().and_then(|s| s.issue).map(|i| i.id),
     };
@@ -125,7 +125,7 @@ pub fn read(agent: &Agent, session_id: &str, after: Option<&str>, reader: Option
     let files = files()?;
     let owner = owner(&files)?;
     let state = State::open(agent, &files)?;
-    let session = calls(agent).session(session_id, Some(&state), Read::Full { activities: MESSAGES_ACTIVITIES, bodies: Bodies::Read })?;
+    let session = calls(agent)?.session(session_id, Some(&state), Read::Full { activities: MESSAGES_ACTIVITIES, bodies: Bodies::Read })?;
     // Another issue's session is printed to a worker but reported as read by no one.
     let reader = reader.filter(|reader| *reader != Reader::Worker || works_on(agent, &session));
     // A reading that couldn't be had bounds nothing: the messages are all printed.

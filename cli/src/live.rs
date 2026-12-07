@@ -6,12 +6,11 @@ use std::sync::{Arc, OnceLock};
 
 use ureq::Agent;
 
-use crate::cli::{TURN_ISSUE_ENV, env};
+use crate::cli::{CONVERSATION_ENV, ISSUE_ENV, THREAD_ENV, TRACKER_ENV, WORKTREE_ENV, env};
 use crate::error::Error;
 use crate::issue_state::{self, Started};
 use crate::linear::{self, Reply, with_token};
 use crate::tracker::{ActivityInput, CreatedIssue, IssueInput, IssueRef, PlanInput, Relation, Review, StateType};
-use crate::card;
 use crate::config::{files, owner};
 use crate::plain::{self, CommandId, Id, IssueKey};
 use crate::shortcut::{self, Role};
@@ -242,27 +241,34 @@ impl Calls for Shortcut<'_> {
     }
 }
 
-// A conversation turn's issue, set once by `tolkster converse` for its own reads; the commands
-// its Claude runs read it from TURN_ISSUE_ENV.
-static TURN_ISSUE: OnceLock<IssueKey> = OnceLock::new();
+// A conversation turn's tracker, set once by `tolkster converse` for its own reads; the
+// commands its Claude runs read it from TRACKER_ENV.
+static TURN_TRACKER: OnceLock<plain::Tracker> = OnceLock::new();
 
-pub fn turn_on(issue: IssueKey) {
-    let _ = TURN_ISSUE.set(issue);
+pub fn turn_on(tracker: plain::Tracker) {
+    let _ = TURN_TRACKER.set(tracker);
 }
 
-pub fn turn_issue() -> Option<&'static IssueKey> {
-    TURN_ISSUE.get()
+pub fn turn_tracker() -> Option<plain::Tracker> {
+    TURN_TRACKER.get().copied()
 }
 
-// The tracker a worker's command acts on: its own issue's, by the key its launch put in its
-// environment (card::launched), else a conversation turn's issue's, else Linear, as the
-// owner's checkout acts there.
-pub fn worker_tracker() -> plain::Tracker {
-    tracker_of(card::launched().map(|worker| worker.issue), TURN_ISSUE.get().map(|key| key.as_str().to_string()).or_else(|| env(TURN_ISSUE_ENV)))
+// The tracker a command that names no issue acts on: the one its launch carried, a worker's or
+// a conversation turn's (TRACKER_ENV), never read from a key. Only the owner's own checkout,
+// which nothing launched, acts on Linear without one.
+pub fn worker_tracker() -> Result<plain::Tracker, Error> {
+    let launched = [WORKTREE_ENV, ISSUE_ENV, CONVERSATION_ENV, THREAD_ENV].into_iter().any(|name| env(name).is_some());
+    tracker_of(turn_tracker().map(|tracker| tracker.name().to_string()).or_else(|| env(TRACKER_ENV)), launched)
 }
 
-pub fn tracker_of(worker: Option<String>, turn: Option<String>) -> plain::Tracker {
-    worker.and_then(|issue| IssueKey::parse(&issue)).or_else(|| turn.and_then(|issue| IssueKey::parse(&issue))).map_or(plain::Tracker::Linear, |key| key.tracker())
+// A launch without its tracker, or with one that isn't, fails: taking Linear would read and
+// post on the wrong tracker.
+pub fn tracker_of(carried: Option<String>, launched: bool) -> Result<plain::Tracker, Error> {
+    match carried {
+        Some(name) => plain::Tracker::named(&name).ok_or_else(|| Error::Failed(format!("{TRACKER_ENV} isn't linear or shortcut"))),
+        None if launched => Err(Error::Failed(format!("{TRACKER_ENV} isn't set, so this launch's tracker is unknown"))),
+        None => Ok(plain::Tracker::Linear),
+    }
 }
 
 // What a command posts and writes through, on `tracker`.
@@ -274,13 +280,13 @@ pub fn calls_on(agent: &Agent, tracker: plain::Tracker) -> Box<dyn Calls + '_> {
 }
 
 // A worker's command's, on its own issue's tracker.
-pub fn calls(agent: &Agent) -> Box<dyn Calls + '_> {
-    calls_on(agent, worker_tracker())
+pub fn calls(agent: &Agent) -> Result<Box<dyn Calls + '_>, Error> {
+    Ok(calls_on(agent, worker_tracker()?))
 }
 
 // The story an issue's ID names, when it is one: `sc-<n>`, in any case.
 pub fn story_of(id: &str) -> Option<IssueKey> {
-    IssueKey::parse(id).filter(|key| key.tracker() == plain::Tracker::Shortcut)
+    IssueKey::parse(id).filter(|key| key.written_tracker() == plain::Tracker::Shortcut)
 }
 
 // Linear as the app, with Tolkster's records the sessions' reads carry, and the claims a
@@ -371,7 +377,7 @@ impl Tracker for LinearApp<'_> {
 // worktree is kept, and the rest of the host's reap goes on. A spent budget or an outage
 // fails the read, so a reap waiting on it is tried again rather than done.
 pub fn tolksters_of(agent: &Agent, identifiers: &[IssueKey], owner_id: &str) -> Result<Tolksters, Error> {
-    let (stories, issues): (Vec<&IssueKey>, Vec<&IssueKey>) = identifiers.iter().partition(|key| key.tracker() == plain::Tracker::Shortcut);
+    let (stories, issues): (Vec<&IssueKey>, Vec<&IssueKey>) = identifiers.iter().partition(|key| key.written_tracker() == plain::Tracker::Shortcut);
     let issues: Vec<IssueKey> = issues.into_iter().cloned().collect();
     let mut tolksters = if issues.is_empty() { Tolksters::new() } else { sessions::tolksters_issues(agent, &issues, owner_id)? };
     let Some(install) = (if stories.is_empty() { None } else { passing(shortcut::install(agent, None))? }) else { return Ok(tolksters) };

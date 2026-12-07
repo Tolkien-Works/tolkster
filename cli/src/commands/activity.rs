@@ -21,12 +21,12 @@ use crate::voice;
 pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let input = parse_activity(argv, read_body)?;
     if input.ephemeral {
-        send(&*calls(agent), &input)?;
+        send(&*calls(agent)?, &input)?;
         return Ok(0);
     }
     let answers = matches!(&input.content, ActivityContent::Text { kind, .. } if kind.answers());
     if !answers {
-        send(&*calls(agent), &input)?;
+        send(&*calls(agent)?, &input)?;
         // A durable action marks a checkpoint: a milestone or a commit.
         if let ActivityContent::Action { action, parameter, .. } = &input.content {
             card::checkpoint(card::launched().as_ref(), &card::action(action, parameter));
@@ -36,7 +36,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let files = files()?;
     let state = State::open(agent, &files)?;
     let owner = owner(&files)?;
-    let session = calls(agent).session(&input.session_id, Some(&state), Read::Answer(PENDING_ACTIVITIES))?;
+    let session = calls(agent)?.session(&input.session_id, Some(&state), Read::Answer(PENDING_ACTIVITIES))?;
     // Only the owner's sessions, and Tolkster's own, even once their chain has stopped:
     // "Stopped." is said there too.
     if !session.is_owners(&owner) && !session.tolksters_own() {
@@ -44,7 +44,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     }
     // The answer's ID and Linear's time for it, for the Durable Object's `workerAnswered`.
     let id = new_uuid();
-    let at = send(&*calls(agent), &ActivityInput { id: Some(id.clone()), ..input })?;
+    let at = send(&*calls(agent)?, &ActivityInput { id: Some(id.clone()), ..input })?;
     if let Some(reader) = own_reader(&session.id).filter(|reader| *reader != Reader::Worker || works_on(agent, &session)) {
         state.report(worker_answered(&session.id, &id, &at, reader));
     }
