@@ -15,6 +15,11 @@ export function shortcutKey(storyId: number): string {
   return `shortcut:${storyId}`;
 }
 
+// Whether the key is a Shortcut story's.
+export function isShortcutKey(key: string): boolean {
+  return key.startsWith("shortcut:");
+}
+
 // An issue's identifier in either tracker: a Linear issue's `TW-123` (shared/linear.ts,
 // IDENTIFIER), a Shortcut story's `sc-123`, as its branches carry it.
 export const ANY_IDENTIFIER = /^([A-Z][A-Z0-9]{0,15}-\d{1,9}|sc-[1-9][0-9]{0,8})$/;

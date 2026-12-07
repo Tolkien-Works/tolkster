@@ -9,25 +9,27 @@ triage, chains, blockers, priority and the rebuild are Linear's alone.
 - **Sessions** (`session.created`, `session.prompted`) are the work: a start, a prompt or,
   by its `stop` signal, a stop. Shortcut opens a session per assignment, so an assigned
   session carries its delegation, at its own time. The Worker answers with the phrases of [voice](voice.md) as
-  an ephemeral thought, or AWAY as a response, posted in the session's `turn`.
+  an ephemeral thought, or AWAY as a response, posted in the session's `turn`. The relay's
+  own posts (AWAY at `quiet`, the chain refusal) use the newest turn kept or the refused
+  event's, and without one, or the install, post nothing.
 - **Observer deliveries** say who took the agent off a story and where the story moved. They
   fan out every change in the workspace, so only a story's `owners` or `workflow_state`
   change reaches the relay.
 - **States** are the owner's mapping, `SHORTCUT_STATES`, a JSON object of workflow state ID
   to `backlog`, `unstarted`, `started`, `review`, `completed` or `canceled`: Shortcut's own
   types are only unstarted, started and done. A state not in it makes no event.
+- **A refused assignment** leaves the agent among the story's owners, and no rebuild reads
+  stories: the owner unassigns and reassigns it.
 - **The install** is OAuth, for one workspace. `/oauth/shortcut/callback` trades the code
   for the tokens, which the relay keeps and alone refreshes, one refresh at a time, keeping
-  any rotated refresh token. `/token`'s `for: "shortcut"` hands its access token, the
-  workspace's slug and the agent's member ID to `listen` and worker hosts alike: no machine
-  holds Shortcut's credentials.
+  any rotated refresh token. `/token`'s `for: "shortcut"` hands the access token,
+  workspace slug and agent's member ID to `listen` and worker hosts: no machine holds Shortcut's credentials.
 
 ## Settings
 
-Worker secrets: `SHORTCUT_CLIENT_ID`, `SHORTCUT_CLIENT_SECRET`, `SHORTCUT_WEBHOOK_SECRET`,
-`SHORTCUT_WORKSPACE_ID`, `SHORTCUT_OWNER_MEMBER_ID` and `SHORTCUT_STATES`. Unset, the
-webhook and the install answer 503, and `/token` says Shortcut isn't installed. The
-agent app's webhook is `/webhooks/shortcut`, its redirect `/oauth/shortcut/callback`.
+The Worker secrets are `ShortcutEnv`'s. Unset, the webhook and the install answer 503, and
+`/token` says Shortcut isn't installed. The webhook is `/webhooks/shortcut`, the redirect
+`/oauth/shortcut/callback`.
 
 ## Invariants
 

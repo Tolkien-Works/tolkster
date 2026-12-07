@@ -48,11 +48,11 @@ export function shortcutTime(value: unknown): string | null {
   return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }
 
-// What a session event asks, once it is the owner's: the event and the turn to answer in, and
+// What a session event asks, once it is the owner's: the event, which names the turn to answer in, and
 // for an assignment's session its delegation, at the session's own time. Shortcut opens a
 // session for each assignment, so the delegation rides on it, as Linear's is never later than
 // its session: an observer's would land on a story's older session, or decide the start again.
-export type SessionAsk = { event: SessionEvent; turn: number; delegation: IssueEvent | null };
+export type SessionAsk = { event: SessionEvent & { turn: number }; delegation: IssueEvent | null };
 
 // A session event, as the owner's start, prompt or stop on a story: null for anyone else's,
 // and for anything not shaped as Shortcut documents it. A session's comment is Shortcut's
@@ -71,13 +71,13 @@ export function fromShortcutSession(payload: ShortcutSessionEventPayload, ownerM
     const at = shortcutTime(session.created_at);
     if (at === null) return null;
     const delegation: IssueEvent | null = sessionKind === "delegation" ? { deliveryId: payload.id, issueId: base.issueId, at, issue: { state: "unstarted", priority: null, parentId: null }, kind: "delegateChanged", delegated: true, by: "owner" } : null;
-    return { event: { ...base, kind: "sessionStarted", at }, turn: session.turn, delegation };
+    return { event: { ...base, kind: "sessionStarted", at, turn: session.turn }, delegation };
   }
   if (payload.type !== "session.prompted" || !activity) return null;
   const at = shortcutTime(activity.created_at);
   if (at === null || !Number.isSafeInteger(activity.turn)) return null;
-  if (activity.signal === "stop") return { event: { ...base, kind: "ownerStopped", at }, turn: activity.turn, delegation: null };
-  return activity.content?.type === "prompt" ? { event: { ...base, kind: "ownerPrompted", at }, turn: activity.turn, delegation: null } : null;
+  if (activity.signal === "stop") return { event: { ...base, kind: "ownerStopped", at, turn: activity.turn }, delegation: null };
+  return activity.content?.type === "prompt" ? { event: { ...base, kind: "ownerPrompted", at, turn: activity.turn }, delegation: null } : null;
 }
 
 // A story's change as the Worker passes it to the relay: IDs only.

@@ -74,13 +74,14 @@ async function session(env: Env, payload: ShortcutSessionEventPayload, trail: Fi
     }
     return new Response(null, { status: 200 });
   }
-  const { event, turn, delegation } = ask;
+  const { event, delegation } = ask;
   trail.decision = event.kind;
-  ctx.waitUntil(act(env, event, turn, delegation));
+  ctx.waitUntil(act(env, event, delegation));
   return new Response(null, { status: 200 });
 }
 
-async function act(env: Env, event: SessionEvent, turn: number, delegation: IssueEvent | null): Promise<void> {
+async function act(env: Env, event: SessionEvent & { turn: number }, delegation: IssueEvent | null): Promise<void> {
+  const { turn } = event;
   const started = Date.now();
   const listening = await Promise.race([relay(env).listening().catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), PRESENCE_DEADLINE_MS))]);
   const away = listening === false;

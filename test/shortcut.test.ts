@@ -38,8 +38,7 @@ function prompted(author: string, signal: string | null, createdBy = OWNER): Sho
 
 test("only the owner's session on a story starts work, as a delegation when assigned", () => {
   const started = fromShortcutSession(created(), OWNER);
-  assert.deepEqual(started?.event, { deliveryId: DELIVERY, sessionId: SESSION, issueId: "shortcut:42", trust: "owner", sessionKind: "delegation", commentId: null, kind: "sessionStarted", at: "2026-12-07T01:02:03.000Z" });
-  assert.equal(started?.turn, 1);
+  assert.deepEqual(started?.event, { deliveryId: DELIVERY, sessionId: SESSION, issueId: "shortcut:42", trust: "owner", sessionKind: "delegation", commentId: null, kind: "sessionStarted", at: "2026-12-07T01:02:03.000Z", turn: 1 });
   // The assignment's delegation rides on its session, at the session's time.
   const delegation = started?.delegation;
   assert.deepEqual(delegation?.kind === "delegateChanged" && [delegation.delegated, delegation.by, delegation.at, delegation.issueId], [true, "owner", "2026-12-07T01:02:03.000Z", "shortcut:42"]);
@@ -56,6 +55,7 @@ test("only the owner's session on a story starts work, as a delegation when assi
 
 test("a prompt counts only when the owner wrote it in the owner's session, and stop is its own event", () => {
   assert.deepEqual(fromShortcutSession(prompted(OWNER, null), OWNER)?.event.kind, "ownerPrompted");
+  assert.equal(fromShortcutSession(prompted(OWNER, null), OWNER)?.event.turn, 2);
   assert.equal(fromShortcutSession(prompted(OWNER, null), OWNER)?.event.at, "2026-12-07T01:05:00.500Z");
   assert.deepEqual(fromShortcutSession(prompted(OWNER, "stop"), OWNER)?.event.kind, "ownerStopped");
   assert.equal(fromShortcutSession(prompted(OTHER, null), OWNER), null);
