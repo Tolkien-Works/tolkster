@@ -32,7 +32,8 @@ triage, chains and the rebuild are Linear's alone.
   workspace's slug, both member IDs and `SHORTCUT_STATES` to `listen` and worker hosts
   alike: no machine holds Shortcut's credentials or a copy of the mapping.
 - **The CLI** (`cli/src/shortcut.rs`) acts on a story through the ports, picked by the issue
-  key: a worker's own, or the one a command names, `listen`'s `shortcut:<n>` included.
+  key: a worker's own, a conversation turn's (`converse --issue`), or the one a command
+  names, `listen`'s `shortcut:<n>` included.
   Activities go in the session's `turn`, keyed by their ID, an action as a thought; a state
   moves to the one mapped to its role. A read carries the story's blockers (`blocks` links;
   one in an unmapped state finishes once completed or archived) and priority (the `priority`

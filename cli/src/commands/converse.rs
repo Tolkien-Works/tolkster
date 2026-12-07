@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use ureq::Agent;
 
 use crate::args::{Kind, parse};
-use crate::cli::{CONVERSATION_ENV, THREAD_ENV, env, logged};
+use crate::cli::{CONVERSATION_ENV, THREAD_ENV, TURN_ISSUE_ENV, env, logged};
 use crate::commands::messages;
 use crate::exec::run_command;
 use crate::machine::{Reader, turn_idle};
@@ -18,6 +18,7 @@ use crate::time::{iso, now_ms};
 use crate::converse::{self, Brief, Request, ThreadTurn};
 use crate::error::{Context, Error};
 use crate::harness::turn::{self, Heard, Input};
+use crate::live;
 use crate::plain::{Id, Terminal, Time};
 use crate::orca::close_terminal;
 use crate::runtime::load;
@@ -30,9 +31,11 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         return run_thread(agent, argv);
     }
     let parsed = parse(argv, &converse::TURN_OPTIONS, true)?;
-    let Some(converse::ParsedTurn { session_id, agent_session, request, messages_after, brief, stale }) = converse::ParsedTurn::parse(&parsed)? else {
-        return Err(Error::Usage("converse needs <sessionId>, --agent-session and --brief".into()));
+    let Some(converse::ParsedTurn { session_id, issue, agent_session, request, messages_after, brief, stale }) = converse::ParsedTurn::parse(&parsed)? else {
+        return Err(Error::Usage("converse needs <sessionId>, --issue, --agent-session and --brief".into()));
     };
+    // The turn's own reads, and its Claude's commands, act on the session's issue's tracker.
+    live::turn_on(issue);
     // One turn: its end, the terminal's close, is the machine's `turnEnded`, which says it
     // stopped when it answered nothing, and starts the next turn for a reply that came meanwhile.
     let code = run_turn(agent, Request::Session(&session_id), &agent_session, request, messages_after.as_deref(), &brief, stale);
@@ -124,13 +127,14 @@ fn run_turn(agent: &Agent, asked: Request, agent_session: &Id, request: Option<T
     let text = if resume { None } else { Some(std::fs::read_to_string(brief).context(brief.display())?) };
     let said = logged(read(agent, asked, after, request.as_deref()), "converse: reading the owner's words failed, so the turn reads them itself");
     let prompt = converse::prompt(asked, held_or_text(text.as_deref(), brief), said.as_deref(), after, stale);
-    let (set, unset): (_, &[&str]) = match (asked, &request) {
-        (Request::Session(id), _) => ([(CONVERSATION_ENV, id.to_string())], &[]),
+    let (mut set, unset): (Vec<(&str, String)>, &[&str]) = match (asked, &request) {
+        (Request::Session(id), _) => (vec![(CONVERSATION_ENV, id.to_string())], &[]),
         // Without its terminal's handle, Claude can't type itself a hand-over, which would move
         // its answer's key (state::thread_request).
-        (Request::Thread(root), Some(request)) => ([(THREAD_ENV, format!("{root}@{request}"))], &[CONVERSATION_ENV, "ORCA_TERMINAL_HANDLE"]),
+        (Request::Thread(root), Some(request)) => (vec![(THREAD_ENV, format!("{root}@{request}"))], &[CONVERSATION_ENV, "ORCA_TERMINAL_HANDLE"]),
         (Request::Thread(_), None) => return Err(Error::Usage("converse --thread needs --request".into())),
     };
+    set.extend(live::turn_issue().map(|issue| (TURN_ISSUE_ENV, issue.to_string())));
     let turn::Started { mut process, mut input, output } = turn::start(agent_session, resume, &set, unset)?;
     input.send(&prompt)?;
     let (tx, rx) = mpsc::channel();
