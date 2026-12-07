@@ -46,5 +46,7 @@ The Worker secrets are `ShortcutEnv`'s. Unset, the webhook and the install answe
   `owners` is undelegation, whoever but the agent made it.
 - An event's `id` is its delivery ID, reused on Shortcut's retries, which the intake dedupes.
 - A story session's owner is `/token`'s `ownerMemberId` alone: without it, none is.
+- The CLI resends a Shortcut call only when it is a read, a keyed activity or a versioned
+  PATCH: never a comment.
 - An install for any workspace but `SHORTCUT_WORKSPACE_ID` is refused, and the tokens never
   reach a log line.
