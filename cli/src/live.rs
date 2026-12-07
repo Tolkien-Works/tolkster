@@ -277,10 +277,14 @@ pub struct LinearApp<'a> {
 
 // What `listen` reads of a session: its issue, with no prompts, which nothing it decides reads.
 const LISTEN_READ: Read = Read::Full { activities: 0, bodies: Bodies::Skip };
+const PROMPTS_READ: Read = Read::Full { activities: 10, bodies: Bodies::Read };
 
 impl Tracker for LinearApp<'_> {
     fn session(&self, session_id: &Id) -> Result<Session, Error> {
         Linear(self.agent).session(session_id, None, LISTEN_READ)
+    }
+    fn prompts(&self, session_id: &Id) -> Result<Session, Error> {
+        Linear(self.agent).session(session_id, None, PROMPTS_READ)
     }
     fn session_with_record(&self, session_id: &Id) -> Result<Session, Error> {
         Linear(self.agent).session(session_id, Some(self.state), LISTEN_READ)
@@ -387,6 +391,9 @@ impl Tracker for ShortcutApp<'_> {
     // Without its prompts, which nothing `listen` decides reads.
     fn session(&self, session_id: &Id) -> Result<Session, Error> {
         shortcut::read::read_session(self.agent, session_id, None, Read::Owner, self.owner_id)
+    }
+    fn prompts(&self, session_id: &Id) -> Result<Session, Error> {
+        shortcut::read::read_session(self.agent, session_id, None, PROMPTS_READ, self.owner_id)
     }
     fn session_with_record(&self, session_id: &Id) -> Result<Session, Error> {
         shortcut::read::read_session(self.agent, session_id, Some(self.state), Read::Owner, self.owner_id)

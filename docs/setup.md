@@ -131,7 +131,7 @@ reaches a repo by the first of these that matches:
 1. its Linear project, by ID or name, in a `repos` entry's `projects`;
 2. its team, by key, in a `repos` entry's `teams`: the team's default repo;
 3. a Shortcut story's custom-field value ID in `values`, which `repo map` takes from the
-   field `shortcut.field` names;
+   field `shortcut.field` names; one in several entries [asks which](shortcut.md);
 4. its project's name equal to an Orca repo's display name.
 
 `tolkster repo map <repo> --project <name|id> --team <KEY> --value <name>` writes an entry,
@@ -148,7 +148,7 @@ from it, and `repo list` shows each entry:
 
 An entry that matches decides: with its repo not in Orca, or two there, the issue has no
 repo, and is handed back. Each entry is
-keyed by its repo's Orca display name, once ignoring case, and a project, team or value in
+keyed by its repo's Orca display name, once ignoring case, and a project or team in
 two entries is an error (`tolkster config` and `repo map` exit 2). An entry's `review` replaces
 the global ones; `"reviewers": []` leaves its PRs alone, and `review` alone maps nothing.
 

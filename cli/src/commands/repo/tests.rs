@@ -119,10 +119,12 @@ fn values_are_checked_against_shortcut_and_kept_by_id() {
     }
     let file = file("values", json!({ "repos": { "api": { "values": ["v-1"] } } }));
     let values = |ids: &[&str]| Change { values: names(ids), ..Change::default() };
-    assert!(matches!(write(&file, "web", Edit::Map, &values(&["v-1"])), Err(Error::Usage(_))));
+    // A value another entry has is shared: its stories ask which repo.
+    assert_eq!(write(&file, "web", Edit::Map, &values(&["v-1"])).unwrap(), 0);
     assert_eq!(write(&file, "api", Edit::Map, &values(&["v-2"])).unwrap(), 0);
-    assert_eq!(read(&file), json!({ "repos": { "api": { "values": ["v-1", "v-2"] } } }));
+    assert_eq!(read(&file), json!({ "repos": { "api": { "values": ["v-1", "v-2"] }, "web": { "values": ["v-1"] } } }));
     assert_eq!(write(&file, "api", Edit::Unmap, &values(&["v-1", "v-2"])).unwrap(), 0);
+    assert_eq!(write(&file, "web", Edit::Unmap, &values(&["v-1"])).unwrap(), 0);
     assert_eq!(read(&file), json!({}));
 }
 

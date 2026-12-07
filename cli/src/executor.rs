@@ -21,7 +21,7 @@ use crate::orca::{Host, Listing, Orca, Place, Proof, Status, Typed, Worktree, ag
 use crate::plain::{BranchName, Id, IssueKey, RepoName, WorktreeId};
 use crate::ports::Ports;
 use crate::prebuilt;
-use crate::request::{Issue, MANUAL_MERGE_LABEL, PLAN_FIRST_LABEL, Session};
+use crate::request::{Issue, MANUAL_MERGE_LABEL, PLAN_FIRST_LABEL, Session, routed_repo};
 use crate::review;
 use crate::config::Config;
 use crate::setup::{How, Worker, worktree_name};
@@ -171,7 +171,7 @@ fn pick_up(ports: &Ports, command: &Command, session_id: &str, what: Option<&str
 fn failed_and_said(ports: &Ports, command: &Command, session_id: &str, what: &str, error: &Error, mut detail: Value) -> Finished {
     trace::event(Work::Failed(error.clone()));
     let text = voice::couldnt(what, error.orcas());
-    match ports.tracker.post_once(&format!("command {} failed", command.id), ActivityInput { options: vec![&voice::RETRY], ..ActivityInput::text(session_id, ActivityType::Elicitation, &text, false) }) {
+    match ports.tracker.post_once(&format!("command {} failed", command.id), ActivityInput { options: vec![voice::RETRY.clone()], ..ActivityInput::text(session_id, ActivityType::Elicitation, &text, false) }) {
         Ok(()) => detail["said"] = json!(true),
         Err(posting) => trace::event(Work::NotDone { what: Undone::OwnerTold, error: posting }),
     }
@@ -230,7 +230,7 @@ fn start_in(call: &mut Call, orchestrate: bool, named: Option<&WorktreeId>, gran
         Some(worktree) => named == Some(&worktree.id) && worktree.agents.is_empty() && record_of(call.ports.records, &worktree.id)?.is_some_and(|r| r.issue.eq_ignore_ascii_case(identifier)),
         None => true,
     };
-    let resolved = if may_start { find_repo(&call.ports.orca.repos(None)?, config.repos.repo_for(&issue.place)) } else { None };
+    let resolved = if may_start { find_repo(&call.ports.orca.repos(None)?, routed_repo(config, call.ports.tracker, issue, Some(session_id))?.as_deref()) } else { None };
     // An origin not read is no answer: the start that never began is tried again later.
     if let (Some(worktree), Some((repo_id, _))) = (&existing, &resolved)
         && worktree.host().is_some()

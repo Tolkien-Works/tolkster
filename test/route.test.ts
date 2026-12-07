@@ -101,15 +101,17 @@ test("a queued request's commands carry what it waits for", () => {
   const sess = s.sessions[S];
   sess.facts.request = { kind: "delegation", at: AT };
   const wire = () => toWire(command("readIssue", {}, S), s, "TW-1").args;
-  assert.deepEqual(wire(), {});
+  // The request's session rides along: the owner's pick of a story's repo is read there.
+  assert.deepEqual(wire(), { sessionId: S });
+  assert.deepEqual(toWire(command("readIssue", {}, "issue"), s, "TW-1").args, {});
   sess.machine = { state: "queued", version: 1, deadlines: [], stop: null };
-  assert.deepEqual(wire(), {});
+  assert.deepEqual(wire(), { sessionId: S });
   sess.facts.waiting = "blockers";
-  assert.deepEqual(wire(), { queued: { waiting: "blockers", at: AT, blockers: [B] } });
+  assert.deepEqual(wire(), { sessionId: S, queued: { waiting: "blockers", at: AT, blockers: [B] } });
   sess.facts.waiting = "slot";
-  assert.deepEqual(wire(), { queued: { waiting: "slot", at: AT } });
+  assert.deepEqual(wire(), { sessionId: S, queued: { waiting: "slot", at: AT } });
   sess.machine.state = "claimed";
-  assert.deepEqual(wire(), {});
+  assert.deepEqual(wire(), { sessionId: S });
   // The shape the CLI reads (cli/src/machine.rs, `queued`), pinned by the contract's c-13.
   const pinned = contract.commands.find((c) => c.id === "c-13")!.args.queued!;
   sess.machine.state = "queued";

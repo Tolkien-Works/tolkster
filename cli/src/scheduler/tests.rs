@@ -56,7 +56,7 @@ fn began<T>(scheduler: &mut Scheduler, rx: &mpsc::Receiver<T>) -> T {
 
 // A command of the Durable Object's on `issue`, named `id`, in the issue's lane.
 fn on_issue(id: &str, issue: &str) -> Job {
-    Job::Command(Command { id: id.into(), kind: crate::machine::Kind::ReadIssue, issue: "linear:i1".into(), issue_id: "i1".into(), identifier: issue.into(), version: 1, urgent: false, order: Ok(crate::machine::Order::ReadIssue), queued: None })
+    Job::Command(Command { id: id.into(), kind: crate::machine::Kind::ReadIssue, issue: "linear:i1".into(), issue_id: "i1".into(), identifier: issue.into(), version: 1, urgent: false, order: Ok(crate::machine::Order::ReadIssue { session_id: None }), queued: None })
 }
 
 // Acts by waiting for `gates`' release of the job named, and reports each start and end.

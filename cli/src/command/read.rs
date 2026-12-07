@@ -9,18 +9,19 @@ use crate::machine::{Command, Finished};
 use crate::orca::find_repo;
 use crate::plain::{Id, TrackedId};
 use crate::ports::{CommentKind, IssueFacts, Ports};
-use crate::request::Issue;
+use crate::request::{Issue, routed_repo};
 use crate::config::Config;
 
 // The facts `readIssue` answers with (docs/state-machine.md, Commands), as the machine's
 // `IssueRead` has them (src/worker/machine/types.ts), at the issue's `updatedAt`: IDs, enums
-// and times, never its text.
-pub(super) fn read_issue(config: &Config, ports: &mut Ports, command: &Command) -> Result<Finished, Error> {
+// and times, never its text. `session_id`, the request's, holds the owner's pick of a story's repo.
+pub(super) fn read_issue(config: &Config, ports: &mut Ports, command: &Command, session_id: Option<&Id>) -> Result<Finished, Error> {
     let IssueFacts { issue, updated_at, sessions, viewer_id } = ports.tracker.issue(&command.identifier)?;
     if issue.id != command.issue_id {
         return Err(Error::Failed(format!("{}: read as another issue", command.identifier)));
     }
-    let repo = find_repo(&ports.orca.repos(None)?, config.repos.repo_for(&issue.place)).map(|(id, _)| id);
+    let name = routed_repo(config, ports.tracker, &issue, session_id)?;
+    let repo = find_repo(&ports.orca.repos(None)?, name.as_deref()).map(|(id, _)| id);
     // Tolkster's record of its chain's delegation under the parent it has now, wanted only for a
     // sub-issue of Tolkster's that no history entry read says who delegated.
     let recorded = match &issue.parent {

@@ -62,7 +62,7 @@ pub struct Post {
     pub body: String,
     pub ephemeral: bool,
     // An elicitation's select options, by name.
-    pub options: Vec<&'static str>,
+    pub options: Vec<String>,
 }
 
 // A session's record of its conversation is read from `records`, as `LinearApp` reads it
@@ -122,7 +122,7 @@ impl Linear {
             ActivityContent::Text { kind, body } => (kind.as_str().to_string(), body.clone()),
             ActivityContent::Action { action, .. } => ("action".to_string(), action.clone()),
         };
-        self.posts.borrow_mut().push(Post { session_id: input.session_id.clone(), kind, body, ephemeral: input.ephemeral, options: input.options.iter().map(|c| c.name).collect() });
+        self.posts.borrow_mut().push(Post { session_id: input.session_id.clone(), kind, body, ephemeral: input.ephemeral, options: input.options.iter().map(|c| c.name.to_string()).collect() });
     }
 
     fn issue_of(&self, identifier: &str) -> Option<Issue> {
@@ -135,6 +135,9 @@ impl TrackerPort for Linear {
     fn session(&self, session_id: &Id) -> Result<Session, Error> {
         self.budget()?;
         self.sessions.borrow().get(session_id.as_str()).cloned().ok_or_else(|| Error::Failed(format!("no session {session_id}")))
+    }
+    fn prompts(&self, session_id: &Id) -> Result<Session, Error> {
+        self.session(session_id)
     }
     fn session_with_record(&self, session_id: &Id) -> Result<Session, Error> {
         let mut session = self.session(session_id)?;

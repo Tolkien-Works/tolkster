@@ -168,7 +168,7 @@ fn a_release_pipeline_is_created_continuous_on_its_team() {
 fn an_elicitations_options_are_sent_as_a_select_signal() {
     let plain = ActivityInput::text("s1", ActivityType::Elicitation, "Reply 'go'.", false);
     assert_eq!(activity_json(&plain), json!({ "agentSessionId": "s1", "content": { "type": "elicitation", "body": "Reply 'go'." } }));
-    let input = ActivityInput { options: vec![&crate::voice::GO, &crate::voice::SKIP], ..plain };
+    let input = ActivityInput { options: vec![crate::voice::GO.clone(), crate::voice::SKIP.clone()], ..plain };
     assert_eq!(
         activity_json(&input),
         json!({

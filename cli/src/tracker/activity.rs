@@ -1,5 +1,8 @@
 // The activity types Tolkster posts, as `src/shared/linear.ts` has them. A tracker with no
 // action, Shortcut, posts one as a thought.
+
+use std::borrow::Cow;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ActivityType {
     Thought,
@@ -65,12 +68,19 @@ pub enum ActivityContent {
 
 // An elicitation's select options, which Linear offers as buttons. A pick comes back as the
 // owner's prompt, holding its label or its value, so the two read as the same reply, the one
-// the brief waits for; typing it does the same. A worker names an option, never writes one.
-#[derive(Debug, PartialEq)]
+// the brief waits for; typing it does the same. A worker names an option, never writes one;
+// only `listen` offers one from config, a repo's display name (`request::routed_repo`).
+#[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
-    pub name: &'static str,
-    pub label: &'static str,
-    pub value: &'static str,
+    pub name: Cow<'static, str>,
+    pub label: Cow<'static, str>,
+    pub value: Cow<'static, str>,
+}
+
+impl Choice {
+    pub const fn of(name: &'static str, label: &'static str, value: &'static str) -> Choice {
+        Choice { name: Cow::Borrowed(name), label: Cow::Borrowed(label), value: Cow::Borrowed(value) }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -82,7 +92,7 @@ pub struct ActivityInput {
     // lets the tracker choose.
     pub id: Option<String>,
     // An elicitation's select options; none sends no signal.
-    pub options: Vec<&'static Choice>,
+    pub options: Vec<Choice>,
 }
 
 impl ActivityInput {

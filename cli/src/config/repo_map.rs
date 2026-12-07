@@ -2,7 +2,8 @@
 // (docs/setup.md, step 6). First match wins: the issue's project by an entry, then its team
 // by an entry's team default, then an Orca repo whose display name is the project's name. A
 // Shortcut story has none of these: any of its custom-field value IDs reaches an entry's
-// `values`, which `repo map` takes from `shortcut.field` alone.
+// `values`, which `repo map` takes from `shortcut.field` alone. A value may reach several
+// entries: the owner then picks one of them (`choices`, `request::routed_repo`).
 // The answer is always a configured or Orca-registered repo: no tracker's text names a path.
 
 use serde::Serialize;
@@ -117,9 +118,9 @@ pub(crate) const RECIPE: &[&str] = &["id", "machines", "slotsEach", "idleMinutes
 
 impl RepoMap {
     // Each entry is keyed by an Orca repo's display name, once ignoring case, and names at least
-    // one project, team or value, or sets the repo's `review` or `recipe`; no project, team or
-    // value is claimed twice, ignoring case, even within one entry: which of two entries wins would otherwise be
-    // a guess. A project named by its ID in one entry and by its name in another can't be seen
+    // one project, team or value, or sets the repo's `review` or `recipe`; no project or team
+    // is claimed twice, ignoring case, even within one entry: which of two entries wins would otherwise be
+    // a guess. A value in several entries is the owner's to pick from, story by story. A project named by its ID in one entry and by its name in another can't be seen
     // here; `repo_for` maps it to no repo.
     pub fn from_config(value: Option<&Value>) -> Result<RepoMap, Error> {
         let Some(value) = value.filter(|v| !v.is_null()) else { return Ok(RepoMap::default()) };
@@ -175,8 +176,7 @@ impl RepoMap {
         let repos = twice(entries.iter().map(|e| &e.repo)).map(|r| ("names the repo", r));
         let projects = || twice(entries.iter().flat_map(|e| &e.projects)).map(|p| ("claims the project", p));
         let teams = || twice(entries.iter().flat_map(|e| &e.teams)).map(|t| ("claims the team", t));
-        let values = || twice(entries.iter().flat_map(|e| &e.values)).map(|v| ("claims the value", v));
-        if let Some((what, name)) = repos.or_else(projects).or_else(teams).or_else(values) {
+        if let Some((what, name)) = repos.or_else(projects).or_else(teams) {
             return Err(bad(&format!("{what} \"{name}\" more than once")));
         }
         Ok(RepoMap(entries))
@@ -197,6 +197,16 @@ impl RepoMap {
             _ => Some(None),
         };
         by(&|e| by_project(e, place)).or_else(|| by(&|e| by_team(e, place))).or_else(|| by(&|e| by_value(e, place))).unwrap_or(place.project.as_deref())
+    }
+
+    // The repos a story's values reach when they reach more than one and no project or team
+    // rule matches: `repo_for` finds none, and the owner picks one of these. Empty otherwise.
+    pub fn choices(&self, place: &Place) -> Vec<&str> {
+        if self.0.iter().any(|e| by_project(e, place) || by_team(e, place)) {
+            return Vec::new();
+        }
+        let reached: Vec<&str> = self.0.iter().filter(|e| by_value(e, place)).map(|e| e.repo.as_str()).collect();
+        if reached.len() > 1 { reached } else { Vec::new() }
     }
 
     // Whether an entry maps `place`: `repo_for`'s answer is then that entry's, even when it

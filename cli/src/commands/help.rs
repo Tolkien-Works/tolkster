@@ -59,7 +59,7 @@ pub fn print(argv: &[String]) -> Result<u8, Error> {
 
 fn entry(spec: &Spec) -> String {
     let help = spec.help.strip_prefix('\n').unwrap_or(spec.help);
-    help.replace("{CHOICES}", &voice::CHOICES.map(|c| c.name).join(", ")).replace("{STATES}", &voice::states().collect::<Vec<_>>().join(", "))
+    help.replace("{CHOICES}", &voice::CHOICES.map(|c| c.name.as_ref()).join(", ")).replace("{STATES}", &voice::states().collect::<Vec<_>>().join(", "))
 }
 
 // A command's entries in the help: those of the subcommand `argv` names, or every one of the

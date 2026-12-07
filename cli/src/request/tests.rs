@@ -149,3 +149,27 @@ fn a_duplicate_has_ended_as_a_cancelled_issue_has() {
     assert!(unfinished_children(&Issue { children: vec![child], ..issue() }).is_empty());
     assert_eq!(crate::command::read::state_of(StateType::Duplicate), "cancelled");
 }
+
+// A story whose value reaches several repos runs in the one the owner's newest prompt in the
+// request's session names, ignoring case: anyone else's reply, a reply naming none of them, or a
+// session on another issue picks nothing. A value reaching one repo needs no reply.
+#[test]
+fn only_the_owners_reply_naming_a_choice_picks_a_storys_repo() {
+    let mut config = crate::ports::fake::config("");
+    config.repos = crate::config::repo_map::RepoMap::from_config(Some(&serde_json::json!({ "Villages": { "values": ["v-dcm", "v-one"] }, "Villages Admin": { "values": ["v-dcm"] } }))).unwrap();
+    let story = |values: &[&str]| Issue { place: Place { values: values.iter().map(|v| v.to_string()).collect(), ..Place::default() }, ..issue() };
+    let picked = |activities: Vec<Activity>, on: &Issue, asked: &Issue| {
+        let session = Session { issue: Some(on.clone()), ..session(activities) };
+        let tracker = crate::ports::fake::Linear::with(vec![session]);
+        routed_repo(&config, &tracker, asked, Some(&Id::parse("s1").unwrap())).unwrap()
+    };
+    let shared = story(&["v-dcm"]);
+    assert_eq!(picked(vec![prompt(1, OWNER, " villages admin ")], &shared, &shared).as_deref(), Some("Villages Admin"));
+    assert_eq!(picked(vec![prompt(1, OWNER, "Villages"), prompt(2, STRANGER, "Villages Admin")], &shared, &shared).as_deref(), Some("Villages"));
+    assert_eq!(picked(vec![prompt(1, STRANGER, "Villages")], &shared, &shared), None);
+    assert_eq!(picked(vec![prompt(1, OWNER, "Villages"), prompt(2, OWNER, "the other one")], &shared, &shared), None);
+    assert_eq!(picked(vec![prompt(1, OWNER, "Villages")], &Issue { id: "i2".into(), ..shared.clone() }, &shared), None);
+    assert_eq!(routed_repo(&config, &crate::ports::fake::Linear::default(), &shared, None).unwrap(), None);
+    // One repo: no session is read.
+    assert_eq!(routed_repo(&config, &crate::ports::fake::Linear::default(), &story(&["v-one"]), None).unwrap().as_deref(), Some("Villages"));
+}

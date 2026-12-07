@@ -489,7 +489,7 @@ fn a_launch_that_fails_in_orca_asks_once_naming_it() {
     for (command, said) in [(resume, voice::COULDNT_DELIVER), (round, voice::COULDNT_RESUME)] {
         let failed = carried(&config, &linear, &records, &mut fake::Orca::on(&world), &command).unwrap();
         assert_eq!((failed.outcome, &failed.detail["said"]), (Outcome::Failed, &json!(true)), "{:?}", command.kind);
-        assert_eq!(linear.posted("elicitation").last().map(|p| (p.body.clone(), p.options.clone())), Some((voice::couldnt(said, true), vec!["retry"])));
+        assert_eq!(linear.posted("elicitation").last().map(|p| (p.body.clone(), p.options.clone())), Some((voice::couldnt(said, true), vec!["retry".to_string()])));
     }
     assert_eq!(linear.posted("elicitation").len(), 2);
     let (linear, records, _) = fakes();

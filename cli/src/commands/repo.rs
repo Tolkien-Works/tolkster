@@ -3,7 +3,7 @@
 // and its values against Shortcut, keeping each value's ID, before writing, and every write goes through `merge_json_file`, its entries made from
 // the file as it is then: the rest of the file stays as it was, and the result must pass the
 // check `tolkster config` reads `repos` with (exit 2), so no project or team ends up in two
-// entries. A write that changes nothing exits 3.
+// entries; a value may, and the owner picks between them story by story. A write that changes nothing exits 3.
 
 use std::path::Path;
 
@@ -49,7 +49,8 @@ pub(crate) enum Edit {
     Unmap,
 }
 
-// Each entry as `tolkster config` prints it, and whether Orca has its repo, once.
+// Each entry as `tolkster config` prints it, whether Orca has its repo, once, and its values
+// another entry has too.
 pub fn list(rest: &[String]) -> Result<u8, Error> {
     parse(rest, &[], false)?;
     let files = files()?;
@@ -59,6 +60,10 @@ pub fn list(rest: &[String]) -> Result<u8, Error> {
         let mut row = serde_json::to_value(entry).unwrap_or_default();
         row["repo"] = json!(entry.repo);
         row["inOrca"] = json!(find_repo(&orca, Some(&entry.repo)).is_some());
+        let shared: Vec<&String> = entry.values.iter().filter(|v| config.repos.0.iter().any(|other| other.repo != entry.repo && other.values.iter().any(|w| same(v, w)))).collect();
+        if !shared.is_empty() {
+            row["sharedValues"] = json!(shared);
+        }
         row
     });
     print_exit(&entries.collect::<Vec<_>>(), 0)
@@ -233,7 +238,7 @@ pub(crate) fn edited(repos: Option<&Value>, repo: &str, edit: Edit, change: &Cha
                     let known = change.known.iter().find(|(id, name)| list == "projects" && (same(id, value) || same(name, value)));
                     let names: Vec<&str> = std::iter::once(value.as_str()).chain(known.into_iter().flat_map(|(id, name)| [id.as_str(), name.as_str()])).collect();
                     let named = |e: &Value| listed(e, list).any(|v| names.iter().any(|n| same(v, n)));
-                    if others.iter().any(named) {
+                    if list != "values" && others.iter().any(named) {
                         return Err(Error::Usage(format!("\"repos\" in config.json claims the {} \"{value}\" more than once", list.trim_end_matches('s'))));
                     }
                     if !named(entry) {

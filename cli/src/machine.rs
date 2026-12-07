@@ -191,7 +191,8 @@ pub enum Resume {
 // (docs/state-machine.md, The machines): its turn and its notices are the thread's.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Order {
-    ReadIssue,
+    // `session_id`: the request's session, None for the issue's own read.
+    ReadIssue { session_id: Option<Id> },
     // `orchestrate`: the worker works through the issue's sub-issues.
     // `worktree_id`: the worktree the machine holds, in which a start that never began is
     // launched again (executor::start); None names none. `host`: the paired host the Durable
@@ -388,7 +389,7 @@ fn order(kind: Kind, args: &Value) -> Option<Order> {
     };
     let ids = |key: &str| -> Option<Vec<Id>> { list(key)?.into_iter().map(linear_issue).collect() };
     Some(match kind {
-        Kind::ReadIssue => Order::ReadIssue,
+        Kind::ReadIssue => Order::ReadIssue { session_id: maybe_session()? },
         Kind::StartWorker => Order::StartWorker {
             session_id: session()?,
             orchestrate: flag("orchestrate")?,
