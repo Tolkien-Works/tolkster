@@ -242,7 +242,7 @@ fn a_batch_of_the_oldest_issues_without_a_verdict_starts_one_session_in_the_prim
     // TW-4 is past the batch, so it waits; TW-2 is settled by its verdict.
     assert_eq!(started.waiting, ["TW-4"]);
     let create = orca.world.borrow().opened_as_asked().into_iter().next().unwrap();
-    assert!(create.contains("--worktree id:r1::/src/tolkster --title triage TW-1 TW-3 --command claude \"Read the file "), "{create}");
+    assert!(create.contains("--worktree id:r1::/src/tolkster --title triage TW-1 TW-3 --command claude --disable-slash-commands \"Read the file"), "{create}");
     // The machine holds the session: nothing is claimed, and each probe gave its claim back.
     assert_eq!(store.claims.borrow().keys().collect::<Vec<_>>(), ["verdict-TW-2"]);
 }

@@ -56,7 +56,7 @@ pub fn continued(launch: Option<&Launch>) -> Result<CommandLine, Error> {
 fn line(continued: bool, launch: Option<&Launch>) -> Result<CommandLine, Error> {
     let harness = check(launch)?;
     let flags = launch.map(|launch| launch_flags(harness, launch)).into_iter().flatten();
-    let own = harness.unattended.iter().map(|flag| flag.to_string());
+    let own = harness.unattended.iter().chain(harness.always).map(|flag| flag.to_string());
     let words: Vec<String> = [harness.program.to_string()].into_iter().chain(continued.then(|| harness.resume.to_string())).chain(own).chain(flags).collect();
     Ok(CommandLine::new(&Line::check(&words.join(" "))?))
 }
@@ -70,7 +70,7 @@ pub fn args(harness: &Harness, continued: bool, launch: Option<&Launch>, hooks: 
     if continued {
         args.push(harness.resume.into());
     }
-    args.extend(harness.unattended.iter().map(|flag| flag.to_string()));
+    args.extend(harness.unattended.iter().chain(harness.always).map(|flag| flag.to_string()));
     if let Some(launch) = launch {
         args.extend(launch_flags(harness, launch));
     }
@@ -119,8 +119,7 @@ pub const HOOKS: &str = include_str!("../hooks.json");
 
 // The MCP servers a worker or a turn (`turn`) starts with, beside the hooks: none. A server such as a
 // plugin's Linear acts as the owner, where Tolkster posts only through `tolkster`, and Claude
-// starts seconds sooner without connecting to them. Plugins' hooks still load; their skills
-// don't, with the flag `unattended` gives Claude.
+// starts seconds sooner without connecting to them. Its `always` flags drop plugins' skills too.
 pub const NO_MCP: &str = "{\"mcpServers\":{}}";
 pub const STRICT_MCP: &str = "--strict-mcp-config";
 

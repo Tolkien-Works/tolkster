@@ -39,8 +39,9 @@ The conversation adapter runs a turn's agent headless and keeps it warm
 - A launch line holds only values from code or configuration, its model a plain name and
   its effort its harness's, so a record read back can't add a flag.
 - A worker resumes on the harness it started on, even when its rung is picked again.
-- A worker and a turn start with no skills listing (`--disable-slash-commands`): their briefs
-  are their instructions, and the listing costs each call about 7k tokens.
+- A worker, a turn and a triage or context session start with no skills listing
+  (`--disable-slash-commands`): their briefs are their instructions, and the listing costs each
+  call about 7k tokens.
 - A worktree is trusted before its agent starts. A failed trust, or a session that drops it
   from Claude's file meanwhile, leaves the worker at the dialog, which the wait for a
   launched worker to be seen working catches.
