@@ -41,6 +41,8 @@ export type SessionEvent = Delivered & {
   commentId: string | null;
   // The session's or the activity's `createdAt`.
   at: string;
+  // Shortcut's turn the event is in, which the Durable Object's own posts answer in; Linear's has none.
+  turn?: number;
 };
 
 // What an Issue webhook says of the issue, at its `updatedAt`.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Ingress, IssueEvent, PrEvent, RepoPushed, SessionEvent } from "../src/worker/events.ts";
-import { type Chained, type Holds, intake as intakeBare, KEEP_MS, record, branchWrites, recordBranch, received, rememberIdentifier, SEEN_KEEP_MS, sessionIssue, sessionWrites, threadIssue, threadWrites } from "../src/worker/intake.ts";
+import { type Chained, type Holds, intake as intakeBare, KEEP_MS, record, branchWrites, recordBranch, received, rememberIdentifier, SEEN_KEEP_MS, sessionIssue, sessionTurn, sessionWrites, threadIssue, threadWrites } from "../src/worker/intake.ts";
 import { holds, loadStore, openPrs, settle, staged } from "../src/worker/machine/store.ts";
 import { toEvent } from "../src/worker/route.ts";
 import type { Storage } from "../src/worker/storage.ts";
@@ -246,6 +246,17 @@ test("each session event writes its session's map again, so one lost comes back"
   await storage.delete(["intake:session:" + SESSION]);
   await run(storage, [{ ...started("2026-10-01T09:05:00.000Z"), kind: "ownerPrompted" }]);
   assert.equal(await sessionIssue(storage, SESSION), ISSUE);
+});
+
+test("a Shortcut session's turn is the newest its events named, and retires with its map", async () => {
+  const storage = new MemoryStorage();
+  await run(storage, [{ ...started("2026-10-01T09:00:00.000Z"), turn: 1 }]);
+  await run(storage, [{ ...started("2026-10-01T09:05:00.000Z"), kind: "ownerPrompted", turn: 3 }]);
+  // An older turn landing late, and a Linear event with none, change nothing.
+  await run(storage, [{ ...started("2026-10-01T09:06:00.000Z"), kind: "ownerPrompted", turn: 2 }, started("2026-10-01T09:07:00.000Z")]);
+  assert.equal(await sessionTurn(storage, SESSION), 3);
+  await intake(storage, commented(OTHER), NOW + KEEP_MS + DAY_MS, undefined, async () => false);
+  assert.equal(await sessionTurn(storage, SESSION), null);
 });
 
 test("an event since pushes the expiry on, and the superseded key goes alone", async () => {

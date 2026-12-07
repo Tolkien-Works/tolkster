@@ -42,6 +42,9 @@ const PRUNE_LIMIT = 128;
 const SEEN = "intake:seen:";
 const RECORD = "intake:facts:";
 const SESSION = "intake:session:";
+// A session's newest Shortcut turn, for the Durable Object's own posts in it; it retires with the
+// session's map.
+const TURN = "intake:turn:";
 const BRANCH = "intake:branch:";
 // An issue's identifier, as Linear's webhooks give it, which a command carries for `listen`'s
 // lanes and its reads; and the issue a note's thread is on, by its root comment, which stands
@@ -147,6 +150,11 @@ export async function branchWrites(storage: Storage, issueId: string, repo: stri
 // report on the session is delivered to.
 export async function sessionIssue(storage: Storage, sessionId: string): Promise<string | null> {
   return (await storage.get<string>(SESSION + sessionId)) ?? null;
+}
+
+// The newest turn a Shortcut session's events named, while the issue's records last.
+export async function sessionTurn(storage: Storage, sessionId: string): Promise<number | null> {
+  return (await storage.get<number>(TURN + sessionId)) ?? null;
 }
 
 // The issue a note's thread is on, by its root comment, while the issue's records last.
@@ -265,7 +273,10 @@ async function recorded(storage: Storage, openPrs: OpenPrs, repo: string, matche
 async function apply(storage: Storage, event: Routed, nowMs: number, also: Also, chained: Chained): Promise<Intaken> {
   const seen = seenDays(nowMs).map((day) => seenKey(day, event));
   const recordKey = RECORD + event.issueId;
-  const held = await storage.get<unknown>([...seen, recordKey]);
+  const session = event.kind === "sessionStarted" || event.kind === "ownerPrompted" || event.kind === "ownerStopped" ? event : null;
+  const turn = session?.turn;
+  const turnKey = session === null || turn === undefined ? null : TURN + session.sessionId;
+  const held = await storage.get<unknown>([...seen, recordKey, ...(turnKey === null ? [] : [turnKey])]);
   if (seen.some((key) => held.has(key))) return { event, outcome: "replay" };
   const before = held.get(recordKey) as IssueRecord | undefined;
   const after = copy(before);
@@ -273,9 +284,11 @@ async function apply(storage: Storage, event: Routed, nowMs: number, also: Also,
   const refused = byChain && !(await chained(event.issueId));
   const writes: Record<string, unknown> = { [seen[seen.length - 1]]: nowMs };
   // Written again by each, so a map a retire part way through deleted comes back.
-  if (!refused && (event.kind === "sessionStarted" || event.kind === "ownerPrompted" || event.kind === "ownerStopped")) {
-    (after.sessions ??= {})[event.sessionId] = true;
-    writes[SESSION + event.sessionId] = event.issueId;
+  if (!refused && session !== null) {
+    (after.sessions ??= {})[session.sessionId] = true;
+    writes[SESSION + session.sessionId] = event.issueId;
+    // Only a later turn replaces one held: events can land out of order.
+    if (turnKey !== null && turn !== undefined && turn > ((held.get(turnKey) as number | undefined) ?? 0)) writes[turnKey] = turn;
   }
   arm(after, event.issueId, nowMs, writes);
   if (JSON.stringify(after) !== JSON.stringify(before ?? {})) writes[recordKey] = after;
@@ -320,7 +333,7 @@ async function retire(storage: Storage, key: string, issueId: string, nowMs: num
     await storage.delete([key]);
     return;
   }
-  const maps = [...Object.keys(held.sessions ?? {}).map((id) => SESSION + id), ...Object.keys(held.threads ?? {}).map((root) => THREAD + root), IDENTIFIER + issueId];
+  const maps = [...Object.keys(held.sessions ?? {}).flatMap((id) => [SESSION + id, TURN + id]), ...Object.keys(held.threads ?? {}).map((root) => THREAD + root), IDENTIFIER + issueId];
   if (held.branch !== undefined) {
     const branch = branchKey(held.branch.repo, held.branch.branch);
     if ((await storage.get<string | null>(branch)) === issueId) maps.push(branch);

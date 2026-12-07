@@ -1,13 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
 import { describe, error, info, warn } from "./log.ts";
-import { ANY_IDENTIFIER, linearKey } from "../shared/issue-key.ts";
+import { ANY_IDENTIFIER, isShortcutKey, linearKey } from "../shared/issue-key.ts";
 import { createActivity, type Delegated, readDelegated } from "../shared/linear.ts";
 import { bringForward, earliest, runAll, type Timer } from "./alarm.ts";
 import type { Ingress } from "./events.ts";
 import { AWAY, NOT_HELD } from "./linear/decide.ts";
 import { fromIssue as issueEvents } from "./linear/events.ts";
 import { contextAsked as askedContext, type IssuePayload, issueIds, triageAsked } from "./linear/issue.ts";
-import { branchWrites, identifierOf, intake, received, rememberIdentifier, sessionIssue, sessionWrites, threadIssue, threadWrites } from "./intake.ts";
+import { branchWrites, identifierOf, intake, received, rememberIdentifier, sessionIssue, sessionTurn, sessionWrites, threadIssue, threadWrites } from "./intake.ts";
 import { fromHook, logged, newest, parseReport, refusedReport, type Report } from "./machine.ts";
 import { kindOf } from "./machine/ctx.ts";
 import { LOCAL } from "./machine/queue.ts";
@@ -30,7 +30,7 @@ import { forwardTiming } from "./timing.ts";
 import { type LinearApp, withToken } from "./linear/token.ts";
 import { refusedSessions, tellRefused } from "./unanswered.ts";
 import { fromStoryChanges, stateMap, type StoryChange } from "./shortcut/events.ts";
-import { freshTokens, isKept, type Kept, oauth, type ShortcutApp, TOKENS as SHORTCUT_TOKENS } from "./shortcut/token.ts";
+import { freshTokens, isKept, type Kept, oauth, postActivity, type ShortcutApp, TOKENS as SHORTCUT_TOKENS } from "./shortcut/token.ts";
 
 // The owner's Durable Object: one instance, named after the owner. It holds the
 // workstation's WebSocket through the Hibernation API, so an idle connection costs
@@ -158,7 +158,27 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
     try {
       await this.running((pending) => this.intakeEach(events, pending, refused));
     } finally {
-      await tellRefused(refused, (session) => withToken(this.env, session, "refusal_failed", (token) => createActivity(token, { agentSessionId: session, content: { type: "response", body: NOT_HELD } })));
+      // A refused event wrote no map, so the issue and turn are the event's own.
+      const asked = new Map(events.flatMap((e) => ("sessionId" in e ? [[e.sessionId, e] as const] : [])));
+      await tellRefused(refused, (session) => this.respond(asked.get(session)?.issueId ?? null, session, asked.get(session)?.turn ?? null, `refused:${session}`, NOT_HELD, "refusal_failed"));
+    }
+  }
+
+  // A response the Durable Object posts itself on a session, through its tracker's own app: Linear's
+  // for a Linear issue, the Shortcut install's for a story, in the turn `turn` names. Whether it
+  // was posted; never throws. `key` makes a repeat on Shortcut post nothing more.
+  private async respond(issueId: string | null, sessionId: string, turn: number | null, key: string, body: string, failure: string): Promise<boolean> {
+    if (issueId === null || !isShortcutKey(issueId)) return withToken(this.env, sessionId, failure, (token) => createActivity(token, { agentSessionId: sessionId, content: { type: "response", body } }));
+    try {
+      const tokens = await this.shortcutToken();
+      if (tokens === null || turn === null) {
+        warn(failure, { sessionId, installed: tokens !== null, turn: turn !== null });
+        return false;
+      }
+      return await postActivity(tokens, sessionId, turn, key, "response", body);
+    } catch (thrown) {
+      error(failure, { sessionId, error: describe(thrown) });
+      return false;
     }
   }
 
@@ -626,7 +646,7 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
     // A resend's, once its result landed after all, or once `listen` has connected, says
     // nothing: the latter fails, clearing its key for a later absence.
     if (!s.queue.some((q) => q.id === c.id)) return;
-    const said = s.away && (kindOf(s, session) === "note" || (await withToken(this.env, session, "away_failed", (token) => createActivity(token, { agentSessionId: session, content: { type: "response", body: AWAY } }))));
+    const said = s.away && (kindOf(s, session) === "note" || (await this.respond(c.issue, session, await sessionTurn(this.ctx.storage, session), `away:${c.id}`, AWAY, "away_failed")));
     if (s.away) (said ? info : warn)("away_said", { sessionId: session, issueId: c.issue, said });
     const pending: Command[] = [];
     try {
