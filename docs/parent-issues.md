@@ -54,7 +54,7 @@ owner's, and is trusted like it by checks in code, never by a worker's word:
   skipped, since it would hold the parent's end until someone accepts it. Just before
   each, they record the delegation in the Durable Object ([state](state.md)).
 - The Worker acknowledges a session the owner didn't start only when that record exists
-  for its issue and the session isn't a mention (`src/worker/decide.ts`).
+  for its issue and the session isn't a mention (`src/worker/linear/decide.ts`).
 - `Session::is_owners` accepts such a session while the parent, read fresh, is still
   delegated to Tolkster and not cancelled, unless someone other than the owner or Tolkster
   delegated it since, and only if Linear names Tolkster, or no one, as its creator. Every

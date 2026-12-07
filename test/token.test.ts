@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appToken, HANDED_LEFT_MS } from "../src/worker/token.ts";
+import { appToken, HANDED_LEFT_MS } from "../src/worker/linear/token.ts";
 
 const DAY_S = 24 * 60 * 60;
 const env = { LINEAR_CLIENT_ID: "id", LINEAR_CLIENT_SECRET: "secret" };

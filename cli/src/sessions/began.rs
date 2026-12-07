@@ -85,7 +85,7 @@ fn reopened_for(issue: &IssueNode, app: &str, created: &str, delegated_at: &str,
 }
 
 // The comment that mentioned Tolkster in the session that began as `node`, if a mention
-// started it, as the Worker tells them apart (`src/worker/decide.ts`): its source comment,
+// started it, as the Worker tells them apart (`src/worker/linear/decide.ts`): its source comment,
 // else its comment when that has an author. A delegation's comment is written by Linear
 // itself, so it has none.
 pub(super) fn mentioning_comment(node: &Began) -> Option<&SessionComment> {

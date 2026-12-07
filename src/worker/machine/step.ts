@@ -181,7 +181,7 @@ export function awaySaid(store: Store, session: string, at: string, nowMs: numbe
   return finish(s, nowMs);
 }
 
-// The issue completed, at Linear's `at`, and the relay judged it Tolkster's (issue.ts,
+// The issue completed, at Linear's `at`, and the relay judged it Tolkster's (linear/issue.ts,
 // `contextAsked`): its context session, which `listen` decides on from a fresh read and
 // guards with its claim, so a redelivery that queues it again starts nothing more. One
 // already queued for that completion isn't queued twice.

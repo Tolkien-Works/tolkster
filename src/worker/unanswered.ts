@@ -8,7 +8,7 @@ import { warn } from "./log.ts";
 //
 // - `post_failed`: a refusal the Worker could not post, and no request behind it.
 // - `unmapped`: the event could not be made from a session that carries a request.
-// - `ingest_failed`: the Durable Object failed the event on every try (index.ts, `ingestSession`).
+// - `ingest_failed`: the Durable Object failed the event on every try (linear/ingress.ts, `ingestSession`).
 // - `chain_not_held`: the intake took the session but its chain no longer holds, so the
 //   machine made no request (intake.ts, `refused`); the relay tells the owner on the session.
 export type Why = "post_failed" | "unmapped" | "ingest_failed" | "chain_not_held";

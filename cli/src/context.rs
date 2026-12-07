@@ -234,7 +234,7 @@ pub fn start(start: &Start, orca: &mut dyn Orca, write: &mut dyn FnMut(&std::pat
 }
 
 // A `startContext` command's context session, for an issue the relay judged a completed
-// one of Tolkster's (src/worker/issue.ts, `contextAsked`). The issue is read fresh, then
+// one of Tolkster's (src/worker/linear/issue.ts, `contextAsked`). The issue is read fresh, then
 // its context session (`start`), deciding from that read whether it still applies; the
 // context's claim makes a second one start nothing.
 pub fn context_for(config: &Config, ports: &mut Ports, issue_id: &Id, beat: &dyn Fn()) -> Result<Context, Error> {

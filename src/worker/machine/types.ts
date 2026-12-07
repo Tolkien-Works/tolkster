@@ -494,7 +494,7 @@ export type IssueRead = {
   moreChildren: boolean;
   repo: string | null;
   // `inDescription`: the owner's mention that began it is in the issue's description, which
-  // a `sessionStarted` can't tell from a delegation (`src/worker/events.ts`). Absent
+  // a `sessionStarted` can't tell from a delegation (`src/worker/linear/events.ts`). Absent
   // otherwise.
   sessions: { id: string; kind: SessionKind; createdAt: string; inDescription?: boolean }[];
 };

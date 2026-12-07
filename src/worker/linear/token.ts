@@ -1,5 +1,5 @@
-import { type AppToken, fetchAppToken, isUsable, UnauthorizedError } from "../shared/linear.ts";
-import { describe, error, info, warn } from "./log.ts";
+import { type AppToken, fetchAppToken, isUsable, UnauthorizedError } from "../../shared/linear.ts";
+import { describe, error, info, warn } from "../log.ts";
 
 // The app's client credentials, from the Worker's environment, which the Durable Object
 // shares.

@@ -37,3 +37,9 @@ export function describe(thrown: unknown): string {
 export function deliveryId(header: string | null): string | null {
   return header !== null && WEBHOOK_DELIVERY.test(header) ? header : null;
 }
+
+// A refusal: `reason` goes in the request's log line, `text` to the caller.
+export function refuse(trail: Fields, status: number, reason: string, text: string): Response {
+  trail.reason = reason;
+  return new Response(text, { status });
+}

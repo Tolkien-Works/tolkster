@@ -1,5 +1,5 @@
-import { linearKey } from "../shared/issue-key.ts";
-import { IDENTIFIER, LINEAR_ID, TIME } from "../shared/linear.ts";
+import { linearKey } from "../../shared/issue-key.ts";
+import { IDENTIFIER, LINEAR_ID, TIME } from "../../shared/linear.ts";
 
 // Linear's Comment webhooks: which comments are the owner's, for the machines'
 // `ownerCommented` (events.ts), whose `readComment` tells the issue's worker, if it has

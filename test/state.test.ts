@@ -29,7 +29,7 @@ import {
   type WorkerRecord,
   WORKTREE,
 } from "../src/worker/state.ts";
-import { fromIssue } from "../src/worker/events.ts";
+import { fromIssue } from "../src/worker/linear/events.ts";
 import { PRUNE_EVERY_MS, resetOnce, STORAGE_VERSION } from "../src/worker/storage.ts";
 import { newStore } from "../src/worker/machine/ctx.ts";
 import { keptAtReset as machinesKept, lostAtReset } from "../src/worker/machine/store.ts";

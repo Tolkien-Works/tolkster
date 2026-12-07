@@ -1,6 +1,6 @@
-import { linearKey } from "../shared/issue-key.ts";
-import { IDENTIFIER, LINEAR_ID, TIME } from "../shared/linear.ts";
-import { ID } from "./state.ts";
+import { linearKey } from "../../shared/issue-key.ts";
+import { IDENTIFIER, LINEAR_ID, TIME } from "../../shared/linear.ts";
+import { ID } from "../state.ts";
 
 // Linear's Issue webhooks: which become the triage machine's ask (docs/triage.md), or the
 // issue's store's `startContext` (docs/context.md). The issue machines' own events from the

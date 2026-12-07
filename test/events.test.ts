@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentSessionEventWebhookPayload } from "@linear/sdk/webhooks";
-import { decide } from "../src/worker/decide.ts";
-import { fromGitHub, fromIssue, fromLinearComment, fromSession, type Ingress } from "../src/worker/events.ts";
+import { decide } from "../src/worker/linear/decide.ts";
+import { fromGitHub, type Ingress } from "../src/worker/events.ts";
+import { fromIssue, fromLinearComment, fromSession } from "../src/worker/linear/events.ts";
 import contract from "./contract.json" with { type: "json" };
 
 const OWNER = "owner-1";
