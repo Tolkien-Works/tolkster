@@ -14,7 +14,7 @@ use crate::card;
 use crate::config::{files, owner};
 use crate::plain::{self, CommandId, Id, IssueKey};
 use crate::shortcut::{self, Role};
-use crate::ports::{Begun, Calls, Candidate, CommentFacts, IssueFacts, Machines, Reaped, Tracker, TriageQueue, comment_facts};
+use crate::ports::{Begun, Calls, Candidate, CommentFacts, CommentKind, IssueFacts, Machines, Reaped, Tracker, TriageQueue, comment_facts};
 use crate::post;
 use crate::request::{Issue, MANUAL_MERGE_LABEL, Session, Thread};
 use crate::runtime::Shared;
@@ -293,7 +293,7 @@ impl Tracker for LinearApp<'_> {
         let (issue, updated_at, sessions, viewer_id) = sessions::read_issue_facts(self.agent, identifier)?;
         Ok(IssueFacts { issue, updated_at, sessions, viewer_id })
     }
-    fn comment(&self, comment_id: &Id) -> Result<Option<CommentFacts>, Error> {
+    fn comment(&self, _: &IssueKey, comment_id: &Id) -> Result<Option<CommentFacts>, Error> {
         Ok(comment_facts(&sessions::read_comment(self.agent, comment_id, Some(self.owner_id))?, self.owner_id))
     }
     fn thread(&self, root: &Id) -> Result<Result<Thread, &'static str>, Error> {
@@ -399,11 +399,20 @@ impl Tracker for ShortcutApp<'_> {
         let install = shortcut::install(self.agent, None)?;
         let story = shortcut::story(self.agent, identifier.as_str())?;
         let updated_at = story.updated_at.as_deref().map(shortcut::time).ok_or_else(|| Error::Failed(format!("{identifier} was read without its clock")))?;
-        Ok(IssueFacts { issue: shortcut::read::issue(&story, &install), updated_at, sessions: Vec::new(), viewer_id: install.member_id })
+        Ok(IssueFacts { issue: shortcut::read::issue_read(self.agent, &story, &install)?, updated_at, sessions: Vec::new(), viewer_id: install.member_id })
     }
-    // Shortcut sends no comment's event, so no command names one of a story's.
-    fn comment(&self, _: &Id) -> Result<Option<CommentFacts>, Error> {
-        Ok(None)
+    fn comment(&self, issue: &IssueKey, comment_id: &Id) -> Result<Option<CommentFacts>, Error> {
+        use shortcut::read::CommentKind as Story;
+        Ok(shortcut::read::comment_read(self.agent, issue.as_str(), comment_id.as_str())?.map(|read| CommentFacts {
+            issue_id: read.story,
+            kind: match read.kind {
+                Story::Plain => CommentKind::Plain,
+                Story::Mention => CommentKind::Mention,
+                Story::Gone => CommentKind::Gone,
+            },
+            newest_owner_at: read.newest_owner_at,
+            state: read.state,
+        }))
     }
     fn thread(&self, _: &Id) -> Result<Result<Thread, &'static str>, Error> {
         Ok(Err("a story has no notes"))

@@ -1,7 +1,7 @@
 import type { ShortcutChangeValue, ShortcutObserverPayload, ShortcutSessionEventPayload } from "@shortcut/client/webhooks";
 import { shortcutKey } from "../../shared/issue-key.ts";
 import { WEBHOOK_DELIVERY } from "../check.ts";
-import type { IssueEvent, SessionEvent } from "../events.ts";
+import type { IssueEvent, OwnerCommented, SessionEvent } from "../events.ts";
 import { UUID } from "../state.ts";
 
 // Shortcut's webhooks as the state machine's events (events.ts), with `shortcut:` issue keys.
@@ -80,25 +80,55 @@ export function fromShortcutSession(payload: ShortcutSessionEventPayload, ownerM
   return activity.content?.type === "prompt" ? { event: { ...base, kind: "ownerPrompted", at, turn: activity.turn }, delegation: null } : null;
 }
 
-// A story's change as the Worker passes it to the relay: IDs only.
-export type StoryChange = { story: number; ownersAdded: string[]; ownersRemoved: string[]; stateId: string | null };
+// A story's change as the Worker passes it to the relay: IDs only. `commented`: it may have
+// had a comment, which no diff names.
+export type StoryChange = { story: number; ownersAdded: string[]; ownersRemoved: string[]; stateId: string | null; commented: boolean };
 
 // An observer delivery's changes that could concern Tolkster: a story's owners or workflow
-// state. Observer deliveries fan out every change in the workspace, so this filter runs before
-// anything is asked of the relay or Shortcut. An action without `changes` had no diff, and
-// is passed over: no read makes it up.
+// state, or a comment. Observer deliveries fan out every change in the workspace, so this
+// filter runs before anything is asked of the relay or Shortcut. A comment changes nothing a
+// diff tracks, so it comes as an empty `changes`; a missing one is a diff Shortcut couldn't
+// send, so a comment may be in it too, but no owners or state change is made up from it.
 export function storyChanges(payload: ShortcutObserverPayload): StoryChange[] {
   const changes: StoryChange[] = [];
   for (const action of Array.isArray(payload.actions) ? payload.actions : []) {
-    const story = action?.entity_type === "story" && action.action === "update" && Array.isArray(action.changes) ? storyId(action.id) : null;
+    const story = action?.entity_type === "story" && action.action === "update" ? storyId(action.id) : null;
     if (story === null) continue;
-    const owners = action.changes!.find((c) => c?.attribute === "owners");
-    const state = action.changes!.find((c) => c?.attribute === "workflow_state" || c?.attribute === "workflow_state_id");
+    if (!Array.isArray(action.changes) || action.changes.length === 0) {
+      changes.push({ story, ownersAdded: [], ownersRemoved: [], stateId: null, commented: true });
+      continue;
+    }
+    const owners = action.changes.find((c) => c?.attribute === "owners");
+    const state = action.changes.find((c) => c?.attribute === "workflow_state" || c?.attribute === "workflow_state_id");
     const stateId = state ? ids(state.adds)[0] ?? null : null;
     if (!owners && stateId === null) continue;
-    changes.push({ story, ownersAdded: owners ? ids(owners.adds) : [], ownersRemoved: owners ? ids(owners.removes) : [], stateId });
+    changes.push({ story, ownersAdded: owners ? ids(owners.adds) : [], ownersRemoved: owners ? ids(owners.removes) : [], stateId, commented: false });
   }
   return changes;
+}
+
+// A delivery's comment is one made this close to its time, which is the change's and which a
+// redelivery keeps, so one from before the story was the relay's isn't told now.
+export const COMMENT_WINDOW_MS = 60_000;
+
+// The owner's comments on a story that a delivery at `at` may be for, as `ownerCommented`,
+// which `readComment` tells apart from a mention. Each is keyed by the comment, not the
+// delivery, so the intake takes it once however many deliveries bring it, and two in one
+// delivery are two. Only a comment's number, its author's ID and its time are read, never
+// its text.
+export function fromStoryComments(comments: unknown[], story: number, deliveryId: string, at: string, ownerMemberId: string): OwnerCommented[] {
+  const atMs = Date.parse(at);
+  if (!ownerMemberId || !WEBHOOK_DELIVERY.test(deliveryId) || Number.isNaN(atMs)) return [];
+  const events: OwnerCommented[] = [];
+  for (const raw of comments) {
+    const c = raw as { id?: unknown; author?: { id?: unknown } | null; deleted?: unknown; created_at?: unknown } | null;
+    const id = storyId(c?.id);
+    const created = shortcutTime(c?.created_at);
+    if (id === null || created === null || c?.deleted !== false || c.author?.id !== ownerMemberId) continue;
+    if (Math.abs(Date.parse(created) - atMs) > COMMENT_WINDOW_MS) continue;
+    events.push({ deliveryId: `sc-comment:${id}`, kind: "ownerCommented", issueId: shortcutKey(story), commentId: String(id), at: created });
+  }
+  return events;
 }
 
 // A change's values by ID: a member's UUID or a state's number, bare or as a slim reference.

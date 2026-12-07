@@ -86,3 +86,19 @@ export async function postActivity(tokens: Kept, sessionId: string, turn: number
     return false;
   }
 }
+
+// A story's newest comments, newest first: one page, which holds any a delivery is for. A
+// story Shortcut no longer has has none. Otherwise throws, an answer of another shape
+// included, so a delivery that can't be read is delivered again.
+export async function newestComments(tokens: Kept, story: number): Promise<unknown[]> {
+  const client = new ShortcutV4Client({ token: tokens.access_token, timeoutMs: 8000 });
+  let page: { entities?: unknown };
+  try {
+    page = await client.workspace(tokens.workspace2_slug).listStoryComments(story, { fields: "id,author,deleted,created_at", order_dir: "desc", limit: 25 });
+  } catch (thrown) {
+    if ((thrown as { status?: unknown } | null)?.status === 404) return [];
+    throw thrown;
+  }
+  if (!Array.isArray(page?.entities)) throw new Error("Shortcut's comments came in another shape");
+  return page.entities;
+}

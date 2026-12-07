@@ -152,7 +152,7 @@ impl TrackerPort for Linear {
         let sessions = self.sessions.borrow().values().filter(|s| s.issue.as_ref().is_some_and(|i| i.id == issue.id)).cloned().collect();
         Ok(IssueFacts { updated_at: issue.created_at.clone(), issue, sessions, viewer_id: APP.into() })
     }
-    fn comment(&self, comment_id: &Id) -> Result<Option<CommentFacts>, Error> {
+    fn comment(&self, _: &IssueKey, comment_id: &Id) -> Result<Option<CommentFacts>, Error> {
         self.budget()?;
         Ok(self.comments.borrow().get(comment_id.as_str()).cloned())
     }

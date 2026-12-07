@@ -117,8 +117,8 @@ async function answer(env: Env, sessionId: string, turn: number, key: string, ty
   }
 }
 
-// An observer delivery: only a story's owners or state change reaches the relay, which maps
-// it with the agent's member ID. Handed on before answering, so a relay that fails answers 503
+// An observer delivery: only a story's owners or state change, or a possible comment, reaches
+// the relay, which maps it with the agent's member ID. Handed on before answering, so a relay that fails answers 503
 // for Shortcut to deliver it again, which the intake dedupes by the delivery's ID.
 async function observed(env: Env, payload: ShortcutObserverPayload, trail: Fields): Promise<Response> {
   trail.deliveryId = deliveryId(payload.id);
@@ -130,7 +130,7 @@ async function observed(env: Env, payload: ShortcutObserverPayload, trail: Field
     return new Response(null, { status: 200 });
   }
   try {
-    const events = await relay(env).shortcutObserved(changes, payload.id, at, payload.actor?.member_id ?? null, env.SHORTCUT_STATES ?? "");
+    const events = await relay(env).shortcutObserved(changes, payload.id, at, payload.actor?.member_id ?? null, env.SHORTCUT_STATES ?? "", env.SHORTCUT_OWNER_MEMBER_ID!);
     trail.events = events;
     trail.decision = events > 0 ? "intake" : "ignored";
   } catch (thrown) {

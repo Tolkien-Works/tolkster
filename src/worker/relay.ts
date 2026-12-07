@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { describe, error, info, warn } from "./log.ts";
-import { ANY_IDENTIFIER, isShortcutKey, linearKey } from "../shared/issue-key.ts";
+import { ANY_IDENTIFIER, isShortcutKey, linearKey, shortcutKey } from "../shared/issue-key.ts";
 import { createActivity, type Delegated, readDelegated } from "../shared/linear.ts";
 import { bringForward, earliest, runAll, type Timer } from "./alarm.ts";
 import type { Ingress } from "./events.ts";
@@ -29,8 +29,8 @@ import { resetOnce, STORAGE_VERSION } from "./storage.ts";
 import { forwardTiming } from "./timing.ts";
 import { type LinearApp, withToken } from "./linear/token.ts";
 import { refusedSessions, tellRefused } from "./unanswered.ts";
-import { fromStoryChanges, stateMap, type StoryChange } from "./shortcut/events.ts";
-import { freshTokens, isKept, type Kept, oauth, postActivity, type ShortcutApp, TOKENS as SHORTCUT_TOKENS } from "./shortcut/token.ts";
+import { fromStoryChanges, fromStoryComments, stateMap, type StoryChange } from "./shortcut/events.ts";
+import { freshTokens, isKept, type Kept, newestComments, oauth, postActivity, type ShortcutApp, TOKENS as SHORTCUT_TOKENS } from "./shortcut/token.ts";
 
 // The owner's Durable Object: one instance, named after the owner. It holds the
 // workstation's WebSocket through the Hibernation API, so an idle connection costs
@@ -255,14 +255,26 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
 
   // An observer delivery's story changes (shortcut/events.ts), mapped with the agent's member ID
   // from the install and ingested: how many events it made. No install, no agent to tell
-  // apart, so none. Throws as `ingest` does.
-  async shortcutObserved(changes: StoryChange[], delivery: string, at: string, actorMemberId: string | null, states: string): Promise<number> {
-    const tokens = await this.ctx.storage.get<unknown>(SHORTCUT_TOKENS);
-    if (!isKept(tokens)) return 0;
-    const events = fromStoryChanges(changes, delivery, at, actorMemberId, tokens.permission_id, stateMap(states));
-    for (const issueId of new Set(events.map((e) => e.issueId))) await this.remember(issueId, `sc-${issueId.slice("shortcut:".length)}`);
-    if (events.length > 0) await this.ingest(events, null);
-    return events.length;
+  // apart, so none. A change that may be a comment then reads the story's newest comments, only
+  // on a story the relay already knows, as no diff says whose comment it was: the owner's become
+  // `ownerCommented`. The owners and state changes are ingested before any read, so a read that
+  // fails, or waits, never holds them back; its throw has the delivery sent again, whose
+  // changes the intake finds seen. Throws as `ingest` does.
+  async shortcutObserved(changes: StoryChange[], delivery: string, at: string, actorMemberId: string | null, states: string, ownerMemberId: string): Promise<number> {
+    const held = await this.ctx.storage.get<unknown>(SHORTCUT_TOKENS);
+    if (!isKept(held)) return 0;
+    const moved = fromStoryChanges(changes, delivery, at, actorMemberId, held.permission_id, stateMap(states));
+    for (const issueId of new Set(moved.map((e) => e.issueId))) await this.remember(issueId, `sc-${issueId.slice("shortcut:".length)}`);
+    if (moved.length > 0) await this.ingest(moved, null);
+    const commented: Ingress[] = [];
+    for (const story of new Set(changes.filter((c) => c.commented).map((c) => c.story))) {
+      if ((await identifierOf(this.ctx.storage, shortcutKey(story))) === null) continue;
+      const tokens = await this.shortcutToken();
+      if (tokens === null) break;
+      commented.push(...fromStoryComments(await newestComments(tokens, story), story, delivery, at, ownerMemberId));
+    }
+    if (commented.length > 0) await this.ingest(commented, null);
+    return moved.length + commented.length;
   }
 
   // Whether `tolkster listen` holds a live connection (realtime.ts, `listening`). Read
