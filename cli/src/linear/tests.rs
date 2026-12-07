@@ -202,3 +202,12 @@ fn blocked_by_is_the_other_issue_blocking_this_one() {
     assert_eq!(relation_input(Relation::Related, "a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "related" }));
     assert_eq!(relation_input(Relation::DuplicateOf, "a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "duplicate" }));
 }
+
+// A cleared field goes as null, one left alone not at all, and no empty label list is sent.
+#[test]
+fn an_issue_input_sends_only_what_it_changes() {
+    let input = IssueInput { title: Some("T".into()), estimate: Some(None), assignee: Some(None), project: Some(None), state: Some("s1".into()), added_labels: vec!["l1".into()], ..IssueInput::default() };
+    assert_eq!(issue_input(&input), json!({ "title": "T", "estimate": null, "assigneeId": null, "projectId": null, "stateId": "s1", "addedLabelIds": ["l1"] }));
+    let created = IssueInput { team: Some("t1".into()), parent: Some("p1".into()), estimate: Some(Some(3)), priority: Some(2), project: Some(Some("pr1".into())), labels: vec!["l2".into()], delegate: Some("u1".into()), ..IssueInput::default() };
+    assert_eq!(issue_input(&created), json!({ "teamId": "t1", "parentId": "p1", "estimate": 3, "priority": 2, "projectId": "pr1", "labelIds": ["l2"], "delegateId": "u1" }));
+}

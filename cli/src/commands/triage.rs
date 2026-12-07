@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 use ureq::Agent;
 
-use crate::tracker::{Relation, StateType};
+use crate::tracker::{IssueInput, Relation, StateType};
 use crate::live::Linear;
 use crate::ports::Calls;
 use crate::args::{self, Kind, Parsed, parse};
@@ -16,7 +16,7 @@ use crate::exec::run_command;
 use crate::error::Error;
 use crate::estimates::{Estimation, Scale};
 use crate::issue_state::{Verdict, in_order, verdict_target};
-use crate::issues::{self, put};
+use crate::issues;
 use crate::post::comment_once;
 use crate::plain::{Commit, Id};
 use crate::state::{State, new_token};
@@ -48,8 +48,8 @@ pub fn parse_verdict(parsed: &Parsed) -> Result<Verdict, Error> {
             // Checked against the issue's team's scale in `run`, once it is read.
             let estimate = match parsed.string("estimate").map(issues::estimate).transpose()? {
                 None => None,
-                Some(Value::Number(n)) => Some(n.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| usage("--estimate must be a whole number of points"))?),
-                Some(_) => return Err(usage("--estimate must be a whole number of points")),
+                Some(Some(points)) => Some(points),
+                Some(None) => return Err(usage("--estimate must be a whole number of points")),
             };
             let priority = issues::priority(priority)?;
             if priority == 0 {
@@ -176,18 +176,17 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
             failures.push(format!("the relation to {other} wasn't added: {error}"));
         }
     }
-    let mut input = serde_json::Map::new();
-    put(&mut input, "stateId", target.as_ref().map(|target| &target.id));
+    let mut input = IssueInput { state: target.as_ref().map(|target| target.id.clone()), ..IssueInput::default() };
     if let Verdict::Accept { estimate, priority, .. } = &verdict {
-        put(&mut input, "estimate", estimate.as_ref());
-        input.insert("priority".into(), json!(priority));
+        input.estimate = estimate.map(Some);
+        input.priority = Some(*priority);
     }
     if !input.is_empty() {
         let moved = Linear(agent).guarded_update(&issue_id, &mut |current| {
-            if current.state_type != StateType::Triage {
+            if current != StateType::Triage {
                 return Err(Error::Failed("it left Triage meanwhile".into()));
             }
-            Ok(Some(Value::Object(input.clone())))
+            Ok(Some(input.clone()))
         });
         if let Err(error) = moved {
             failures.push(format!("it wasn't moved: {error}"));

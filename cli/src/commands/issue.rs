@@ -11,9 +11,9 @@ use crate::config::{files, owner};
 use crate::request::{Issue, Session, natural_dedup};
 use crate::error::Error;
 use crate::issue_state::{filing_target, in_order};
-use crate::issues::{self, put};
+use crate::issues;
 use crate::linear::{Ref, with_token};
-use crate::tracker::{IssueRef, Relation, StateType};
+use crate::tracker::{IssueInput, IssueRef, Relation, StateType};
 use crate::live::Linear;
 use crate::ports::Calls;
 use crate::sessions::lookup::{ByDelegate, ChainTarget, FilingContext, MyWork, UpdateTarget};
@@ -154,28 +154,28 @@ fn team_lookups(agent: &Agent, token: &str, team_id: &str, state: Option<StateCh
 }
 
 // The team's project named `name` as its id, or null for `none`.
-fn team_project(agent: &Agent, token: &str, team_id: &str, name: &str) -> Result<Value, Error> {
+fn team_project(agent: &Agent, token: &str, team_id: &str, name: &str) -> Result<Option<String>, Error> {
     if name.trim().eq_ignore_ascii_case("none") {
-        return Ok(Value::Null);
+        return Ok(None);
     }
     issues::pick_project(&workspace::team_projects(agent, token, team_id, name.trim())?, name)
 }
 
 // The fields both update and create set straight from their options. `owner` is what
 // `--assignee me` means.
-fn plain_fields(parsed: &args::Parsed, owner: &str) -> Result<serde_json::Map<String, Value>, Error> {
-    let mut input = serde_json::Map::new();
-    if let Some(title) = parsed.string("title") {
-        if js_trim(title).is_empty() {
-            return Err(Error::Usage("--title is empty".into()));
-        }
-        input.insert("title".into(), json!(title));
+fn plain_fields(parsed: &args::Parsed, owner: &str) -> Result<IssueInput, Error> {
+    let title = parsed.string("title");
+    if title.is_some_and(|title| js_trim(title).is_empty()) {
+        return Err(Error::Usage("--title is empty".into()));
     }
-    put(&mut input, "description", parsed.string("description-file").map(|source| args::file_body(source, "description", read_body)).transpose()?);
-    put(&mut input, "priority", parsed.string("priority").map(issues::priority).transpose()?);
-    put(&mut input, "estimate", parsed.string("estimate").map(issues::estimate).transpose()?);
-    put(&mut input, "assigneeId", parsed.string("assignee").map(|assignee| issues::assignee(assignee, owner)).transpose()?);
-    Ok(input)
+    Ok(IssueInput {
+        title: title.map(String::from),
+        description: parsed.string("description-file").map(|source| args::file_body(source, "description", read_body)).transpose()?,
+        priority: parsed.string("priority").map(issues::priority).transpose()?,
+        estimate: parsed.string("estimate").map(issues::estimate).transpose()?,
+        assignee: parsed.string("assignee").map(|assignee| issues::assignee(assignee, owner)).transpose()?,
+        ..IssueInput::default()
+    })
 }
 
 pub fn issue_update(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
@@ -213,7 +213,7 @@ pub fn issue_update(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         // Every name is looked up before anything is recorded or changed, so a wrong one
         // leaves no trace.
         let team_id = data.issue.team.id.clone();
-        if let Some(estimate) = fields.get("estimate") {
+        if let Some(estimate) = fields.estimate {
             issues::check_estimate(&data.issue.team.estimation, estimate)?;
         }
         let (state_id, labels) = team_lookups(agent, token, &team_id, state.map(StateChoice::Named), &[added, removed])?;
@@ -234,13 +234,9 @@ pub fn issue_update(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         } else {
             None
         };
-        let mut input = fields.clone();
-        put(&mut input, "stateId", state_id);
-        put(&mut input, "projectId", project_id);
-        put(&mut input, "addedLabelIds", Some(&labels[0]).filter(|ids| !ids.is_empty()));
-        put(&mut input, "removedLabelIds", Some(&labels[1]).filter(|ids| !ids.is_empty()));
-        put(&mut input, "delegateId", delegated_to);
-        Linear(agent).update_issue(&data.issue.id, Value::Object(input))
+        let [added, removed]: [Vec<String>; 2] = labels.try_into().map_err(|_| Error::Failed("the labels weren't looked up in pairs".into()))?;
+        let input = IssueInput { state: state_id, project: project_id, added_labels: added, removed_labels: removed, delegate: delegated_to, ..fields.clone() };
+        Linear(agent).update_issue(&data.issue.id, &input)
     })?;
     Ok(0)
 }
@@ -308,25 +304,23 @@ pub fn issue_create(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
             (_, None) => return Err(no_context()),
         };
         let team_id = team_node.id.clone();
-        if let Some(estimate) = fields.get("estimate") {
+        if let Some(estimate) = fields.estimate {
             issues::check_estimate(&team_node.estimation, estimate)?;
         }
         // --project, looked up in the new issue's team, overrides the project it follows from.
         let project_id = match project {
-            Some(name) => team_project(agent, token, &team_id, name)?.as_str().map(String::from),
+            Some(name) => team_project(agent, token, &team_id, name)?,
             None => project_id,
         };
         let state = filing_state(&asker, parent.is_some(), data.as_ref(), state)?;
         let (state_id, label_ids) = team_lookups(agent, token, &team_id, state, &[labels])?;
-        let mut input = fields.clone();
-        input.insert("teamId".into(), json!(team_id));
-        if parent.is_some() {
-            input.insert("parentId".into(), json!(data.as_ref().ok_or_else(no_context)?.issue.id));
-        }
-        put(&mut input, "projectId", project_id);
-        put(&mut input, "stateId", state_id);
-        put(&mut input, "labelIds", Some(&label_ids[0]).filter(|ids| !ids.is_empty()));
-        let created = Linear(agent).create_issue(Value::Object(input))?;
+        let parent_id = match parent {
+            Some(_) => Some(data.as_ref().ok_or_else(no_context)?.issue.id.clone()),
+            None => None,
+        };
+        let labels = label_ids.into_iter().next().unwrap_or_default();
+        let input = IssueInput { team: Some(team_id), parent: parent_id, project: project_id.map(Some), state: state_id, labels, ..fields.clone() };
+        let created = Linear(agent).create_issue(&input)?;
         Ok((created, relations))
     })?;
     // Each relation is its own call, so a rejected token never files the issue again: only
@@ -664,7 +658,7 @@ pub fn issue_chain(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
             let key = |id: &str| TrackedId::of_linear(id).ok_or_else(|| Error::Failed("an issue's ID isn't plain".into()));
             let delegation = Delegation { issue_id: key(issue_id)?, parent_issue_id: key(&parent_issue_id)?, session_id: session.id.clone(), at: iso(now_ms()) };
             state_of(agent)?.delegate(&delegation)?;
-            Linear(agent).update_issue(issue_id, json!({ "delegateId": viewer }))?;
+            Linear(agent).update_issue(issue_id, &IssueInput { delegate: Some(viewer.clone()), ..IssueInput::default() })?;
         }
         Ok(chain)
     })?;

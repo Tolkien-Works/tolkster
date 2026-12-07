@@ -19,7 +19,7 @@ use crate::json::{decode, loose, loose_each};
 use crate::plain::IssueKey;
 use crate::time::now_ms;
 use crate::trace::{self, Call};
-use crate::tracker::{ActivityContent, ActivityInput, ActivityType, CreatedIssue, PlanInput, Relation, StateType};
+use crate::tracker::{ActivityContent, ActivityInput, ActivityType, CreatedIssue, IssueInput, PlanInput, Relation, StateType};
 
 mod cost;
 mod release;
@@ -232,6 +232,31 @@ const RELATE: &str = "mutation Relate($input: IssueRelationCreateInput!) { issue
 #[track_caller]
 pub fn relate(agent: &Agent, access_token: &str, relation: Relation, a: &str, b: &str) -> Result<(), Error> {
     mutate::<Success>(agent, access_token, "issueRelationCreate", RELATE, json!({ "input": relation_input(relation, a, b) })).map(|_| ())
+}
+
+// An issue's fields as `issueCreate` and `issueUpdate` take them: a cleared field is null.
+pub fn issue_input(input: &IssueInput) -> Value {
+    let mut json = serde_json::Map::new();
+    let mut put = |key: &str, value: Option<Value>| {
+        if let Some(value) = value {
+            json.insert(key.into(), value);
+        }
+    };
+    let ids = |ids: &[String]| (!ids.is_empty()).then(|| json!(ids));
+    put("title", input.title.as_ref().map(|t| json!(t)));
+    put("description", input.description.as_ref().map(|d| json!(d)));
+    put("priority", input.priority.map(|p| json!(p)));
+    put("estimate", input.estimate.map(|e| json!(e)));
+    put("assigneeId", input.assignee.as_ref().map(|a| json!(a)));
+    put("teamId", input.team.as_ref().map(|t| json!(t)));
+    put("parentId", input.parent.as_ref().map(|p| json!(p)));
+    put("stateId", input.state.as_ref().map(|s| json!(s)));
+    put("projectId", input.project.as_ref().map(|p| json!(p)));
+    put("labelIds", ids(&input.labels));
+    put("addedLabelIds", ids(&input.added_labels));
+    put("removedLabelIds", ids(&input.removed_labels));
+    put("delegateId", input.delegate.as_ref().map(|d| json!(d)));
+    Value::Object(json)
 }
 
 const CREATE_ISSUE: &str = "mutation Create($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }";

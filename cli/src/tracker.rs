@@ -32,6 +32,33 @@ pub struct IssueRef {
     pub identifier: String,
 }
 
+// A new issue's fields, or a change to an issue's, by the tracker's own IDs. A field left
+// None stays as it is; `Some(None)` clears it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct IssueInput {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub priority: Option<u8>,
+    pub estimate: Option<Option<u32>>,
+    pub assignee: Option<Option<String>>,
+    pub team: Option<String>,
+    pub parent: Option<String>,
+    pub state: Option<String>,
+    pub project: Option<Option<String>>,
+    // A new issue's labels; a change's added and removed ones.
+    pub labels: Vec<String>,
+    pub added_labels: Vec<String>,
+    pub removed_labels: Vec<String>,
+    // Delegated to this user, the app's.
+    pub delegate: Option<String>,
+}
+
+impl IssueInput {
+    pub fn is_empty(&self) -> bool {
+        *self == IssueInput::default()
+    }
+}
+
 // Decoded by name, so a type Linear adds later is `Other` rather than a failed read.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(from = "String")]
