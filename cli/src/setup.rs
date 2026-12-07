@@ -22,7 +22,7 @@ use crate::harnesses::{self, Harness};
 use crate::config::ladder::{Launch, Rung};
 use crate::machine::Resume;
 use crate::orca::origin_repo;
-use crate::plain::{CommandLine, Id, IssueKey, Line, RepoName, Sha, Time};
+use crate::plain::{self, CommandLine, Id, IssueKey, Line, RepoName, Sha, Time};
 use crate::prebuilt;
 use crate::ports::Tracker;
 use crate::config::repo_map::Land;
@@ -374,7 +374,8 @@ fn start(host: &mut Host, worker: &Worker, taken: impl Fn(&Launch, &crate::reque
         problems.push(format!("continuing {identifier}'s pushed branch failed, so the worker starts from main: {error}"));
     }
     let review = host.config.review_for(Some(repo));
-    let mut brief = Brief { identifier, session_id, branch_name, repo, taken: &taken, reconcile, copilot, owner_name: &host.config.owner.name, reviewers: &review.reviewers, startup: Startup::Unpushed, land: host.config.repos.entry(repo).map_or(Land::Pr, |entry| entry.land) };
+    let land = lands(identifier, host.config.repos.entry(repo).map_or(Land::Pr, |entry| entry.land));
+    let mut brief = Brief { identifier, session_id, branch_name, repo, taken: &taken, reconcile, copilot, owner_name: &host.config.owner.name, reviewers: &review.reviewers, startup: Startup::Unpushed, land };
     brief.check()?;
     brief.startup = set_up_branch(host.run, host.dir, &brief, problems);
     // Its commits only don't credit the co-author.
@@ -390,6 +391,12 @@ fn start(host: &mut Host, worker: &Worker, taken: impl Fn(&Launch, &crate::reque
     let keys = |identifiers: Vec<String>| identifiers.iter().map(|identifier| IssueKey::check(identifier)).collect::<Result<Vec<_>, _>>();
     let (children, triaged) = if taken.orchestrate { (keys(unfinished_children(issue).into_iter().map(|(identifier, _)| identifier).collect())?, keys(triaged_children(issue))?) } else { (Vec::new(), Vec::new()) };
     brief::prompt(&brief_path, identifier, session_id, Some((&children, &triaged)))
+}
+
+// How the worker's work lands: as its repo's `land` says, but a story's by PR, as `tolkster
+// land` is Linear's alone (commands/land.rs).
+pub fn lands(identifier: &IssueKey, repo: Land) -> Land {
+    if identifier.tracker() == plain::Tracker::Shortcut { Land::Pr } else { repo }
 }
 
 // Only SHAs and a count come back, never what the commits say. A failed fetch goes in

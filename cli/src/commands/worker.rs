@@ -12,7 +12,9 @@ use crate::github::AppReader;
 use crate::issue_state::Started;
 use crate::orca::origin_repo;
 use crate::prebuilt;
-use crate::live::LinearApp;
+use crate::live::{LinearApp, ShortcutApp};
+use crate::plain::Tracker;
+use crate::ports;
 use crate::runtime::settings;
 use crate::harness;
 use crate::setup::{Host, OPTIONS, Worker, set_up};
@@ -35,8 +37,10 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let git = if host_credential(&files).is_some() { pushing(&dir, &mut problems) } else { Vec::new() };
     let started = Started::default();
     let linear = LinearApp { agent, state: &state, owner_id: &config.owner.id, started: &started };
+    let shortcut = ShortcutApp { agent, state: &state, owner_id: &config.owner.id };
+    let tracker: &dyn ports::Tracker = if worker.identifier.tracker() == Tracker::Shortcut { &shortcut } else { &linear };
     let mut run = |program: &str, args: &[&str], dir: Option<&str>| run_command_with(&git, program, args, dir);
-    let ready = set_up(&mut Host { config: &config, tracker: &linear, records: &state, github: &mut AppReader::new(agent, &|| {}), run: &mut run, dir: &dir, trust_file: &harness::settings_file()? }, &worker)?;
+    let ready = set_up(&mut Host { config: &config, tracker, records: &state, github: &mut AppReader::new(agent, &|| {}), run: &mut run, dir: &dir, trust_file: &harness::settings_file()? }, &worker)?;
     // Before the agent's screen, in this terminal's scrollback: never Linear's.
     for problem in problems.iter().chain(&ready.problems) {
         eprintln!("tolkster worker: {problem}");

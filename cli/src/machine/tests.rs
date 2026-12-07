@@ -229,11 +229,18 @@ fn only_a_command_parses_as_one_and_its_args_must_be_plain() {
     assert_eq!(order("readComment", json!({ "commentId": "cm-1", "again": true })), Ok(Order::ReadComment { comment_id: "cm-1".into() }));
     let unplain = json!({ "type": "command", "id": "c 1", "kind": "readIssue", "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 1 });
     assert!(parse_command(&unplain).unwrap().is_err());
-    // An issue's key names its tracker: a bare ID is refused, and a story's command reads, fails
-    // without reaching Linear, and its result names the story back.
+    // An issue's key names its tracker: a bare ID is refused, and a story's command carries its
+    // number, and its result names the story back.
     assert!(parse_command(&json!({ "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "0a1b-2c", "identifier": "TW-1", "version": 1 })).unwrap().is_err());
     let story = parse_command(&json!({ "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "shortcut:42", "identifier": "sc-42", "version": 1 })).unwrap().unwrap();
-    assert!(story.order.is_err());
+    assert_eq!((story.issue_id.as_str(), story.identifier.as_str(), story.issue.tracker(), story.order.clone()), ("42", "sc-42", Some(Tracker::Shortcut), Ok(Order::ReadIssue)));
+    // A key and an identifier that name different issues end `failed`: the key picks the
+    // tracker, the identifier the worktree.
+    for (key, identifier) in [("shortcut:42", "TW-42"), ("shortcut:42", "sc-43"), ("linear:0a1b-2c", "sc-42")] {
+        let command = parse_command(&json!({ "type": "command", "id": "c-1", "kind": "readIssue", "issueId": key, "identifier": identifier, "version": 1 })).unwrap().unwrap();
+        assert!(command.order.is_err(), "{key} {identifier}");
+    }
+    assert!(parse_command(&json!({ "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "shortcut:42", "identifier": "SC-42", "version": 1 })).unwrap().unwrap().order.is_ok());
     assert_eq!(serde_json::from_str::<Value>(&result_line(&story, &Finished::ok(json!({})))).unwrap()["issueId"], "shortcut:42");
     assert!(order("takeBackChain", json!({ "children": ["shortcut:42"] })).is_err());
     assert!(worker_read("s-1", "a-1", "yesterday", Reader::Worker).is_none());

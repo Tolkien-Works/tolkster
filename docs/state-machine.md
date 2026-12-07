@@ -104,9 +104,8 @@ its machine 30; a complete listing frees the lock. Asking none, it records why p
 
 **An issue's key names its tracker**: `linear:<id>` or `shortcut:<number>`
 (`src/shared/issue-key.ts`, the CLI's `TrackedId`). The Worker adds it where Linear's IDs
-come in, and `listen` takes it off only to call Linear, failing another tracker's
-command. Its identifier says its tracker by shape, `TW-123` or a story's `sc-123`, as
-branches carry it.
+come in, and `listen` takes it off to call that tracker. Its identifier says its tracker by
+shape, `TW-123` or a story's `sc-123`, as branches carry it.
 
 **Each issue has a store**: its machines, their facts, its command queue and deadlines.
 One with nothing owed is **settled**, and 8 days on, past the intake's replay window, the

@@ -470,6 +470,12 @@ pub fn state_type(story: &Story, install: &Install) -> StateType {
     role_of(story, install).map_or(StateType::Other, Role::state_type)
 }
 
+// Whether starting work moves a story in `role` to started: from before it, or back from
+// review, as Linear's `issue_state::start_target` moves an issue.
+pub fn starts(role: Option<Role>) -> bool {
+    matches!(role, Some(Role::Backlog | Role::Unstarted | Role::Review))
+}
+
 // Moved to the state mapped to `to` when `moves` says so of its role now: whether it moved,
 // or None when the owner mapped no state to `to`.
 pub fn move_story(agent: &Agent, id: &str, to: Role, moves: impl FnOnce(Option<Role>) -> bool) -> Result<Option<bool>, Error> {

@@ -25,11 +25,13 @@ triage, chains, blockers, priority and the rebuild are Linear's alone.
   any rotated refresh token. `/token`'s `for: "shortcut"` hands its access token, the
   workspace's slug, both member IDs and `SHORTCUT_STATES` to `listen` and worker hosts
   alike: no machine holds Shortcut's credentials or a copy of the mapping.
-- **The CLI** (`cli/src/shortcut.rs`) acts on a story through `Calls`, picked by the issue
-  key: a worker's own, or the one a command names. Activities go in the session's `turn`,
-  keyed by their ID, an action as a thought; a state moves to the one mapped to its role. The
-  hook's ticks keep a busy session from going stale. `listen` reads only Linear, so a story's
-  command ends `failed`.
+- **The CLI** (`cli/src/shortcut.rs`) acts on a story through the ports, picked by the issue
+  key: a worker's own, or the one a command names, `listen`'s `shortcut:<n>` included.
+  Activities go in the session's `turn`, keyed by their ID, an action as a thought; a state
+  moves to the one mapped to its role. The hook's ticks keep a busy session from going stale.
+  Shortcut keeps no history and lists no story's sessions, so a story's read says `aged`,
+  keeping who its session's event named, and a reap counts it Tolkster's only while the agent
+  owns it. Its worker opens a PR, as `land` refuses a story.
 
 ## Settings
 
@@ -46,6 +48,8 @@ The Worker secrets are `ShortcutEnv`'s. Unset, the webhook and the install answe
   `owners` is undelegation, whoever but the agent made it.
 - An event's `id` is its delivery ID, reused on Shortcut's retries, which the intake dedupes.
 - A story session's owner is `/token`'s `ownerMemberId` alone: without it, none is.
+- A command's key picks its tracker and its identifier its worktree, so both name one issue,
+  a story's number in both, or it ends `failed`.
 - The CLI resends a Shortcut call only when it is a read, a keyed activity or a versioned
   PATCH: never a comment.
 - An install for any workspace but `SHORTCUT_WORKSPACE_ID` is refused, and the tokens never
