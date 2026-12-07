@@ -147,15 +147,18 @@ pub const COMMANDS: &[Spec] = &[
   repo list                                each repos entry as config prints it, with "inOrca",
                                            whether Orca has its repo, as a JSON array"# },
     Spec { words: &["repo", "map"], options: repo::MAP_OPTIONS, arguments: true, run: repo::map, help: r#"
-  repo map <repo> [--project <name|id>]... [--team <KEY>]... [--reviewers <login,...|none>]
-      [--max-rounds <n>]                   add to the repos entry for the Orca repo with that
-                                           display name, or create it, once Orca has the repo
-                                           and the app the teams and their projects (else
-                                           exits 1); prints {"repo", "changed"}. Exits 2 when
-                                           a project or team would be in two entries, 3 when
+  repo map <repo> [--project <name|id>]... [--team <KEY>]... [--value <name>]...
+      [--reviewers <login,...|none>] [--max-rounds <n>]
+                                           add to the repos entry for the Orca repo with that
+                                           display name, or create it, once Orca has the repo,
+                                           the app the teams and their projects and Shortcut
+                                           shortcut.field's values, kept by ID (else exits 1);
+                                           prints {"repo", "changed"}. Exits 2 when a project,
+                                           team or value would be in two entries, 3 when
                                            nothing changed"# },
     Spec { words: &["repo", "unmap"], options: repo::UNMAP_OPTIONS, arguments: true, run: |_, rest| repo::unmap(rest), help: r#"
-  repo unmap <repo> [--project <name|id>]... [--team <KEY>]... [--reviewers] [--max-rounds]
+  repo unmap <repo> [--project <name|id>]... [--team <KEY>]... [--value <id>]... [--reviewers]
+      [--max-rounds]
                                            take what the flags name out of the repo's entries,
                                            or with none the whole entry; exits 3 when nothing
                                            changed"# },

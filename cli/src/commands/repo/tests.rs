@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::error::Error;
+use crate::shortcut::CustomField;
 
 fn file(name: &str, config: Value) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("tolkster-repo-{name}-{}", std::process::id()));
@@ -96,6 +97,32 @@ fn unmap_removes_the_values_or_the_entry() {
     assert_eq!(read(&file), json!({ "repos": { "api": { "teams": ["API"] } } }));
     assert_eq!(write(&file, "web", Edit::Unmap, &Change::default()).unwrap(), NOTHING_TO_DO);
     assert_eq!(write(&file, "api", Edit::Unmap, &Change::default()).unwrap(), 0);
+    assert_eq!(read(&file), json!({}));
+}
+
+// A value is found by its name, ignoring case, in the one field named by its ID or name, and
+// kept by its ID; a field or value that is missing or named twice is refused. A value's ID in
+// another entry is refused as a project's is, and unmap takes it out by its ID.
+#[test]
+fn values_are_checked_against_shortcut_and_kept_by_id() {
+    let fields: Vec<CustomField> = serde_json::from_value(json!([
+        { "id": "f-job", "name": "Job Code", "values": [{ "id": "v-1", "value": "(SM2) Maintenance" }, { "id": "v-2", "value": "(SS7) Support" }, { "id": "v-3", "value": "Twice" }, { "id": "v-4", "value": "twice" }] },
+        { "id": "f-a", "name": "Area", "values": [] },
+        { "id": "f-b", "name": "Area", "values": [] },
+    ]))
+    .unwrap();
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(value_ids(&fields, "job code", &names(&["(ss7) support", "(SM2) Maintenance"])).unwrap(), ["v-2", "v-1"]);
+    assert_eq!(value_ids(&fields, "f-job", &names(&["(SS7) Support"])).unwrap(), ["v-2"]);
+    for (field, value) in [("Job Code", "(SP1) Project"), ("Job Code", "twice"), ("Area", "x"), ("Nothing", "x")] {
+        assert!(value_ids(&fields, field, &names(&[value])).is_err(), "{field} {value}");
+    }
+    let file = file("values", json!({ "repos": { "api": { "values": ["v-1"] } } }));
+    let values = |ids: &[&str]| Change { values: names(ids), ..Change::default() };
+    assert!(matches!(write(&file, "web", Edit::Map, &values(&["v-1"])), Err(Error::Usage(_))));
+    assert_eq!(write(&file, "api", Edit::Map, &values(&["v-2"])).unwrap(), 0);
+    assert_eq!(read(&file), json!({ "repos": { "api": { "values": ["v-1", "v-2"] } } }));
+    assert_eq!(write(&file, "api", Edit::Unmap, &values(&["v-1", "v-2"])).unwrap(), 0);
     assert_eq!(read(&file), json!({}));
 }
 

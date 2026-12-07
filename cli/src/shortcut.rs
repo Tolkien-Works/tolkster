@@ -421,6 +421,27 @@ pub fn story(agent: &Agent, id: &str) -> Result<Story, Error> {
     decode(call(agent, Method::GET, &story_path(id)?, None, "story")?, "Shortcut's story")
 }
 
+// A custom field and its values, by ID and by name.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CustomField {
+    pub id: String,
+    pub name: String,
+    pub values: Vec<CustomValue>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CustomValue {
+    pub id: String,
+    pub value: String,
+}
+
+// The workspace's custom fields.
+pub fn custom_fields(agent: &Agent) -> Result<Vec<CustomField>, Error> {
+    decode(Value::Array(listed(call(agent, Method::GET, "/custom-fields", None, "custom fields")?)), "Shortcut's custom fields")
+}
+
 // The story's comments, as Shortcut answers them.
 pub fn comments(agent: &Agent, id: &str) -> Result<Vec<Value>, Error> {
     Ok(listed(call(agent, Method::GET, &format!("{}/comments", story_path(id)?), None, "story's comments")?))

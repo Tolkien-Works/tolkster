@@ -130,33 +130,34 @@ reaches a repo by the first of these that matches:
 
 1. its Linear project, by ID or name, in a `repos` entry's `projects`;
 2. its team, by key, in a `repos` entry's `teams`: the team's default repo;
-3. its project's name equal to an Orca repo's display name.
+3. a Shortcut story's value, by ID, of the custom field `shortcut.field` names, in `values`;
+4. its project's name equal to an Orca repo's display name.
 
-`tolkster repo map <repo> --project <name|id> --team <KEY>` writes an entry, checked against
-Orca and Linear first; `repo unmap` takes from it, and `repo list` shows each entry:
+`tolkster repo map <repo> --project <name|id> --team <KEY> --value <name>` writes an entry,
+checked against Orca, Linear and Shortcut first, a value kept by its ID; `repo unmap` takes
+from it, and `repo list` shows each entry:
 
 ```json
 "repos": {
   "Plan Portal": { "projects": ["Portal v2"], "teams": ["PP"], "review": { "reviewers": ["<GH_LOGIN>"], "maxRounds": 2 } },
-  "Site": { "teams": ["WEB"] },
+  "Site": { "teams": ["WEB"], "values": ["<VALUE_ID>", "<VALUE_ID>"] },
   "Tolkster": { "review": { "reviewers": [] } }
 }
 ```
 
-An entry that matches decides: if its repo isn't in Orca, or two Orca repos have its name,
-the issue has no repo rather than falling to a later rule, and is handed back. Each entry is
-keyed by its repo's Orca display name, once ignoring case, and a project or team in two
-entries is an error (`tolkster config` and `repo map` exit 2). An entry's `review` replaces
-the global settings for its repo; `"reviewers": []` leaves its PRs alone, and an
-entry with only `review` maps nothing.
+An entry that matches decides: with its repo not in Orca, or two there, the issue has no
+repo, and is handed back. Each entry is
+keyed by its repo's Orca display name, once ignoring case, and a project, team or value in
+two entries is an error (`tolkster config` and `repo map` exit 2). An entry's `review` replaces
+the global ones; `"reviewers": []` leaves its PRs alone, and `review` alone maps nothing.
 
 A repo opts in to machines made from its Orca recipe ([Worker hosts](hosts.md)) with
 `"recipe": { "id": "<recipe id>", "machines": 2, "slotsEach": 3, "idleMinutes": 30 }` in its
-entry: how many may exist at once, counted from `machines.json`, each one's cap in place of
-`slots`, and, optional, the idle minutes before one sleeps and `destroyAfter`, the minutes,
-an hour or more, before a dormant one is destroyed ([Destroying](hosts.md)). `tolkster hosts` shows a host's
+entry: how many may exist at once (`machines.json`), each one's cap in place of `slots`,
+and, optional, the idle minutes before one sleeps and `destroyAfter`, the minutes, an hour
+or more, before a dormant one is destroyed ([Destroying](hosts.md)). `tolkster hosts` shows a host's
 recipe. `"trace": true` shows its workers' text and calls in their sessions, redacted
-([Tracing](voice.md#tracing)), from each worker's next launch.
+([Tracing](voice.md#tracing)), from their next launch.
 
 An entry's `"land": "direct"` lands its repo's workers straight on its default branch, with
 no PR, after the owner's steps in [Landing on main](landing.md); `"pr"` is the default.
