@@ -31,7 +31,7 @@ pub fn post_once(tracker: &dyn Calls, key: &str, input: ActivityInput) -> Result
     let id = derived_uuid(key);
     match send(tracker, &ActivityInput { id: Some(id.clone()), ..input }) {
         Ok(_) => Ok(()),
-        Err(error) if tracker.activities_held(std::slice::from_ref(&id)).is_ok_and(|held| held == [true]) => {
+        Err(error) if tracker.activity_held(&id).unwrap_or(false) => {
             trace::event(Work::PostedAlready { key: key.into(), error });
             Ok(())
         }

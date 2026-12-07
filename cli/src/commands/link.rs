@@ -9,7 +9,7 @@ use crate::cli::{logged, print_exit};
 use crate::commands::asker::session_issue;
 use crate::config::{files, owner};
 use crate::error::Error;
-use crate::issue_state::{Review, in_review};
+use crate::issue_state::Review;
 use crate::linear::with_token;
 use crate::live::Linear;
 use crate::ports::Calls;
@@ -21,10 +21,8 @@ pub fn run_in_review(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         return Err(Error::Usage("in-review needs <sessionId>".into()));
     };
     let owner = owner(&files()?)?;
-    let review = with_token(agent, |token| {
-        let issue_id = session_issue(agent, token, session_id, &owner)?;
-        in_review(agent, token, &issue_id)
-    })?;
+    let issue_id = with_token(agent, |token| session_issue(agent, token, session_id, &owner))?;
+    let review = Linear(agent).in_review(&issue_id)?;
     print_exit(&json!({ "review": review.as_str() }), 0)
 }
 

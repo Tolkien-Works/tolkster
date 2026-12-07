@@ -79,6 +79,10 @@ impl Calls for Linear<'_> {
         as_app!(self.0, token => linear::create_activities(self.0, token, inputs))
     }
     #[track_caller]
+    fn activity_held(&self, id: &str) -> Result<bool, Error> {
+        sessions::activity_held(self.0, id)
+    }
+    #[track_caller]
     fn activities_held(&self, ids: &[String]) -> Result<Vec<bool>, Error> {
         sessions::activities_held(self.0, ids)
     }

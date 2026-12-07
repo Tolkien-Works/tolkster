@@ -19,6 +19,18 @@ use crate::issues::Relations;
 use crate::config::repo_map::Place;
 use crate::plain::{Id, IssueKey, Time};
 
+// Whether Linear holds the agent activity with this ID.
+#[track_caller]
+pub fn activity_held(agent: &Agent, id: &str) -> Result<bool, Error> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Answer {
+        agent_activity: Option<Ref>,
+    }
+    let query = "query Posted($id: String!) { agentActivity(id: $id) { id } }";
+    Ok(read_as::<Answer>(agent, query, json!({ "id": id }))?.agent_activity.is_some_and(|a| a.id == id))
+}
+
 // Whether Linear holds each agent activity with these IDs, in one read.
 #[track_caller]
 pub fn activities_held(agent: &Agent, ids: &[String]) -> Result<Vec<bool>, Error> {
@@ -26,15 +38,6 @@ pub fn activities_held(agent: &Agent, ids: &[String]) -> Result<Vec<bool>, Error
     #[serde(rename_all = "camelCase")]
     struct Answer {
         agent_activities: Nodes<Ref>,
-    }
-    if let [id] = ids {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct One {
-            agent_activity: Option<Ref>,
-        }
-        let query = "query Posted($id: String!) { agentActivity(id: $id) { id } }";
-        return Ok(vec![read_as::<One>(agent, query, json!({ "id": id }))?.agent_activity.is_some_and(|a| a.id == *id)]);
     }
     let query = "query Posted($ids: [ID!]!) { agentActivities(first: 250, filter: { id: { in: $ids } }) { nodes { id } } }";
     let answer: Answer = read_as(agent, query, json!({ "ids": ids }))?;

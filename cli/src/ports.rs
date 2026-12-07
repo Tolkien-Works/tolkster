@@ -84,7 +84,10 @@ pub trait Calls {
     // Posted in their order, in one request.
     #[track_caller]
     fn post_all(&self, inputs: &[&ActivityInput]) -> Result<(), Error>;
-    // Whether the tracker holds each activity with these IDs, in one read.
+    // Whether the tracker holds the activity with this ID.
+    #[track_caller]
+    fn activity_held(&self, id: &str) -> Result<bool, Error>;
+    // Whether it holds each activity with these IDs, in one read.
     #[track_caller]
     fn activities_held(&self, ids: &[String]) -> Result<Vec<bool>, Error>;
     // Whether it holds the comment with this ID.
