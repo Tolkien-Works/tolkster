@@ -270,6 +270,7 @@ pub struct Story {
     pub owner_ids: Vec<String>,
     pub estimate: Option<f64>,
     pub labels: Vec<Label>,
+    pub custom_fields: Vec<FieldValue>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
     pub completed_at: Option<String>,
@@ -279,6 +280,14 @@ pub struct Story {
 #[serde(default)]
 pub struct Label {
     pub name: String,
+}
+
+// A story's value in one custom field, by its ID: the field's own, never its name, which
+// changes.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct FieldValue {
+    pub value_id: String,
 }
 
 // A session's path, from a plain ID alone, so a named session never leaves it.

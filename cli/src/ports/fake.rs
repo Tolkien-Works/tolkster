@@ -48,6 +48,7 @@ pub fn config(briefs_dir: &str) -> Config {
         revisions: std::collections::BTreeMap::new(),
         ladder: Ladder::default(),
         repos: RepoMap::default(),
+        shortcut: Default::default(),
     }
 }
 

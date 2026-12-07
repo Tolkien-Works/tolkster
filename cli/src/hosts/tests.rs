@@ -202,7 +202,7 @@ fn the_report_lists_each_host_with_its_cap_and_workers() {
 
 // Tolkster's repos entry opting in to `machines` recipe machines of 3 slots each.
 pub fn opted_in(machines: i64) -> RepoMap {
-    RepoMap(vec![Entry { repo: "Tolkster".into(), projects: Vec::new(), teams: Vec::new(), review: None, recipe: Some(RecipeMachines { id: "cloud".into(), machines, slots_each: 3, idle_minutes: 30, destroy_after: 600 }), land: Land::Pr, trace: false }])
+    RepoMap(vec![Entry { repo: "Tolkster".into(), projects: Vec::new(), teams: Vec::new(), values: Vec::new(), review: None, recipe: Some(RecipeMachines { id: "cloud".into(), machines, slots_each: 3, idle_minutes: 30, destroy_after: 600 }), land: Land::Pr, trace: false }])
 }
 
 // Each of this machine's repos whose `repos` entry has a recipe is named to the fleet by that

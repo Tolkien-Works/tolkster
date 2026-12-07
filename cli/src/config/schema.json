@@ -32,6 +32,13 @@
         "batch": { "type": "integer", "minimum": 1 }
       }
     },
+    "shortcut": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "field": { "type": "string", "minLength": 1, "description": "The custom field, by its name or ID, whose value routes a Shortcut story to a repo's \"values\"." }
+      }
+    },
     "ladder": {
       "type": "object",
       "additionalProperties": false,
@@ -67,6 +74,7 @@
         "properties": {
           "projects": { "type": "array", "items": { "type": "string", "minLength": 1 } },
           "teams": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "values": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The IDs of shortcut.field's values whose stories reach this repo: tolkster repo map --value adds one by its name." },
           "review": {
             "type": "object",
             "additionalProperties": false,

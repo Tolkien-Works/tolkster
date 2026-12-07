@@ -7,6 +7,7 @@
 use serde_json::{Value, json};
 use ureq::Agent;
 
+use crate::config::repo_map::Place;
 use crate::error::Error;
 use crate::request::{Activity as Prompt, Issue, Session};
 use crate::sessions::{IssueNow, Read};
@@ -37,7 +38,8 @@ pub fn issue(story: &Story, install: &Install) -> Issue {
         state_type,
         team_id: None,
         delegate_id: story.owner_ids.iter().find(|o| **o == install.member_id).cloned(),
-        place: Default::default(),
+        // Routed by its custom fields' values alone (`repo_map::Place`).
+        place: Place { values: story.custom_fields.iter().map(|f| f.value_id.clone()).filter(|v| !v.is_empty()).collect(), ..Place::default() },
         estimate: story.estimate,
         priority: 0,
         scale: None,

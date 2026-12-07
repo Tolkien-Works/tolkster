@@ -19,7 +19,7 @@ fn map(repos: Value) -> RepoMap {
 }
 
 fn place(team: Option<&str>, project_id: Option<&str>, project: Option<&str>) -> Place {
-    Place { team: team.map(String::from), project_id: project_id.map(String::from), project: project.map(String::from) }
+    Place { team: team.map(String::from), project_id: project_id.map(String::from), project: project.map(String::from), values: Vec::new() }
 }
 
 // What an issue at `place` runs in, looked up in `orca()` as callers do.
@@ -86,6 +86,20 @@ fn a_project_two_entries_match_by_id_and_by_name_has_no_repo() {
     assert_eq!(resolve(&repos, &place(None, Some("p-id-9"), Some("Portal v2"))), None);
 }
 
+// A Shortcut story has no team or project: one of its custom-field values reaches an entry
+// listing it, and values in two entries reach none.
+#[test]
+fn a_story_reaches_the_repo_whose_entry_lists_one_of_its_values() {
+    let repos = map(json!({ "Plan Portal": { "values": ["v-maint", "v-support"] }, "Site": { "values": ["v-site"], "teams": ["WEB"] } }));
+    let story = |values: &[&str]| Place { values: values.iter().map(|v| v.to_string()).collect(), ..Place::default() };
+    assert_eq!(resolve(&repos, &story(&["v-other", "v-support"])), found("r2", "Plan Portal"));
+    assert_eq!(resolve(&repos, &story(&["v-maint", "v-support"])), found("r2", "Plan Portal"));
+    assert_eq!(resolve(&repos, &story(&["v-maint", "v-site"])), None);
+    assert!(repos.claims(&story(&["v-site"])));
+    assert_eq!(resolve(&repos, &story(&["v-other"])), None);
+    assert!(!repos.claims(&story(&[])));
+}
+
 #[test]
 fn an_unmapped_issue_has_no_repo() {
     let repos = map(json!({ "Site": { "projects": ["Web"], "teams": ["WEB"] } }));
@@ -114,6 +128,8 @@ fn two_entries_claiming_a_project_or_a_team_is_a_config_error() {
     assert!(project.contains("project \"web\""), "{project}");
     let team = error(json!({ "Site": { "teams": ["WEB"] }, "Plan Portal": { "teams": ["web"] } }));
     assert!(team.contains("team \"web\""), "{team}");
+    let value = error(json!({ "Site": { "values": ["v-1"] }, "Plan Portal": { "values": ["V-1"] } }));
+    assert!(value.contains("value \"v-1\""), "{value}");
 }
 
 #[test]
@@ -134,7 +150,7 @@ fn entries_are_checked_for_shape() {
     ] {
         assert!(matches!(RepoMap::from_config(Some(&bad)), Err(Error::Usage(_))), "{bad}");
     }
-    assert_eq!(map(json!({ " Site ": { "projects": [" Web "], "teams": null } })), RepoMap(vec![Entry { repo: "Site".into(), projects: vec!["Web".into()], teams: vec![], review: None, recipe: None, land: Land::Pr, trace: false }]));
+    assert_eq!(map(json!({ " Site ": { "projects": [" Web "], "teams": null } })), RepoMap(vec![Entry { repo: "Site".into(), projects: vec!["Web".into()], teams: vec![], values: vec![], review: None, recipe: None, land: Land::Pr, trace: false }]));
 }
 
 #[test]

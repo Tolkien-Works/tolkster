@@ -50,7 +50,7 @@ fn issue(state: &str) -> Value {
 #[test]
 fn only_open_issues_blocking_blocked_related_or_under_the_same_parent_count() {
     let closed = parse_closed(&issue("completed")).unwrap();
-    let place = Place { team: Some("TW".into()), project_id: Some("p1".into()), project: Some("Tolkster".into()) };
+    let place = Place::of(Some("TW"), Some(("p1", "Tolkster")));
     assert_eq!(closed, Closed { identifier: "TW-10".into(), completed: true, place, open_related: vec!["TW-11".into(), "TW-12".into(), "TW-9".into()], open_siblings: vec!["TW-20".into(), "TW-23".into()] });
     assert!(!parse_closed(&issue("canceled")).unwrap().completed);
     let mut orphan = issue("completed");

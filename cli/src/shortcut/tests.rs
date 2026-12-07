@@ -149,6 +149,17 @@ fn a_storys_read_keeps_its_delegator() {
     assert_eq!(issue_read(&issue(&unassigned, &install()), "2026-12-07T05:00:00.000Z", &ids, None, &[], None).unwrap()["delegate"], json!(null));
 }
 
+// A story's place is its custom fields' value IDs, as Shortcut sends them, which `repos`
+// routes it by.
+#[test]
+fn a_storys_custom_field_values_route_it() {
+    let story: Story = serde_json::from_value(json!({ "id": 7, "app_url": "https://app/7", "custom_fields": [{ "field_id": "f-job", "value_id": "v-maint", "value": "(SM2) Maintenance" }, { "field_id": "f-other", "value_id": "v-x" }] })).unwrap();
+    let place = issue(&story, &install()).place;
+    assert_eq!(place.values, ["v-maint", "v-x"]);
+    let repos = crate::config::repo_map::RepoMap::from_config(Some(&json!({ "Site": { "values": ["v-maint"] } }))).unwrap();
+    assert_eq!(repos.repo_for(&place), Some("Site"));
+}
+
 // A story is Tolkster's to reap only while the agent is among its owners, and ended only at
 // its completion's time; starting work moves it from before started, or back from review.
 #[test]

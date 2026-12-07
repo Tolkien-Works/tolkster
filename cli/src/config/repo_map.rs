@@ -1,7 +1,8 @@
 // Which Orca repo an issue's work runs in (`repo_for`), from the `repos` setting
 // (docs/setup.md, step 6). First match wins: the issue's project by an entry, then its team
-// by an entry's team default, then an Orca repo whose display name is the project's name.
-// The answer is always a configured or Orca-registered repo: no Linear text names a path.
+// by an entry's team default, then an Orca repo whose display name is the project's name. A
+// Shortcut story has none of these: its value in `shortcut.field` reaches an entry's `values`.
+// The answer is always a configured or Orca-registered repo: no tracker's text names a path.
 
 use serde::Serialize;
 use serde::ser::{SerializeMap, Serializer};
@@ -18,12 +19,15 @@ pub struct Place {
     pub team: Option<String>,
     pub project_id: Option<String>,
     pub project: Option<String>,
+    // A Shortcut story's custom-field value IDs, whichever its fields: a value's ID is its
+    // field's alone, so an entry's `values` match only the field they were mapped from.
+    pub values: Vec<String>,
 }
 
 impl Place {
     // An issue's, from its team's key and its project's ID and name, as a read gives them.
     pub fn of(team: Option<&str>, project: Option<(&str, &str)>) -> Place {
-        Place { team: team.map(String::from), project_id: project.map(|(id, _)| id.into()), project: project.map(|(_, name)| name.into()) }
+        Place { team: team.map(String::from), project_id: project.map(|(id, _)| id.into()), project: project.map(|(_, name)| name.into()), values: Vec::new() }
     }
 }
 
@@ -70,6 +74,9 @@ pub struct Entry {
     pub repo: String,
     pub projects: Vec<String>,
     pub teams: Vec<String>,
+    // The IDs of `shortcut.field`'s values whose stories reach this repo.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub review: Option<RepoReview>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -103,14 +110,14 @@ impl Serialize for RepoMap {
     }
 }
 
-pub(crate) const ENTRY: &[&str] = &["projects", "teams", "review", "recipe", "land", "trace"];
+pub(crate) const ENTRY: &[&str] = &["projects", "teams", "values", "review", "recipe", "land", "trace"];
 pub(crate) const REVIEW: &[&str] = &["reviewers", "maxRounds"];
 pub(crate) const RECIPE: &[&str] = &["id", "machines", "slotsEach", "idleMinutes", "destroyAfter"];
 
 impl RepoMap {
     // Each entry is keyed by an Orca repo's display name, once ignoring case, and names at least
-    // one project or team, or sets the repo's `review` or `recipe`; no project or team is claimed
-    // twice, ignoring case, even within one entry: which of two entries wins would otherwise be
+    // one project, team or value, or sets the repo's `review` or `recipe`; no project, team or
+    // value is claimed twice, ignoring case, even within one entry: which of two entries wins would otherwise be
     // a guess. A project named by its ID in one entry and by its name in another can't be seen
     // here; `repo_for` maps it to no repo.
     pub fn from_config(value: Option<&Value>) -> Result<RepoMap, Error> {
@@ -136,7 +143,7 @@ impl RepoMap {
                     Some(v) => names(v).ok_or_else(|| at(&format!("\"{name}\" must be a list of names"))),
                 }
             };
-            let (projects, teams) = (list("projects")?, list("teams")?);
+            let (projects, teams, values) = (list("projects")?, list("teams")?, list("values")?);
             let review = match entry.get("review") {
                 None | Some(Value::Null) => None,
                 Some(v) => Some(repo_review(v).map_err(|why| at(&why))?).filter(|r| *r != RepoReview::default()),
@@ -158,16 +165,17 @@ impl RepoMap {
                 Some(Value::Bool(on)) => Some(*on),
                 Some(_) => return Err(at("\"trace\" must be true or false")),
             };
-            if projects.is_empty() && teams.is_empty() && review.is_none() && recipe.is_none() && land.is_none() && trace.is_none() {
-                return Err(at("must name at least one of \"projects\" or \"teams\", or set \"review\", \"recipe\", \"land\" or \"trace\""));
+            if projects.is_empty() && teams.is_empty() && values.is_empty() && review.is_none() && recipe.is_none() && land.is_none() && trace.is_none() {
+                return Err(at("must name at least one of \"projects\", \"teams\" or \"values\", or set \"review\", \"recipe\", \"land\" or \"trace\""));
             }
-            Ok(Entry { repo: repo.into(), projects, teams, review, recipe, land: land.unwrap_or_default(), trace: trace.unwrap_or_default() })
+            Ok(Entry { repo: repo.into(), projects, teams, values, review, recipe, land: land.unwrap_or_default(), trace: trace.unwrap_or_default() })
         });
         let entries = entries.collect::<Result<Vec<_>, Error>>()?;
         let repos = twice(entries.iter().map(|e| &e.repo)).map(|r| ("names the repo", r));
         let projects = || twice(entries.iter().flat_map(|e| &e.projects)).map(|p| ("claims the project", p));
         let teams = || twice(entries.iter().flat_map(|e| &e.teams)).map(|t| ("claims the team", t));
-        if let Some((what, name)) = repos.or_else(projects).or_else(teams) {
+        let values = || twice(entries.iter().flat_map(|e| &e.values)).map(|v| ("claims the value", v));
+        if let Some((what, name)) = repos.or_else(projects).or_else(teams).or_else(values) {
             return Err(bad(&format!("{what} \"{name}\" more than once")));
         }
         Ok(RepoMap(entries))
@@ -187,13 +195,13 @@ impl RepoMap {
             [entry] => Some(Some(entry.repo.as_str())),
             _ => Some(None),
         };
-        by(&|e| by_project(e, place)).or_else(|| by(&|e| by_team(e, place))).unwrap_or(place.project.as_deref())
+        by(&|e| by_project(e, place)).or_else(|| by(&|e| by_team(e, place))).or_else(|| by(&|e| by_value(e, place))).unwrap_or(place.project.as_deref())
     }
 
     // Whether an entry maps `place`: `repo_for`'s answer is then that entry's, even when it
     // finds no repo, which `tolkster doctor` tells from a place nothing maps.
     pub fn claims(&self, place: &Place) -> bool {
-        self.0.iter().any(|e| by_project(e, place) || by_team(e, place))
+        self.0.iter().any(|e| by_project(e, place) || by_team(e, place) || by_value(e, place))
     }
 }
 
@@ -240,6 +248,10 @@ fn by_project(entry: &Entry, place: &Place) -> bool {
 
 fn by_team(entry: &Entry, place: &Place) -> bool {
     place.team.as_deref().is_some_and(|t| entry.teams.iter().any(|k| same(k, t)))
+}
+
+fn by_value(entry: &Entry, place: &Place) -> bool {
+    place.values.iter().any(|v| entry.values.iter().any(|w| same(v, w)))
 }
 
 fn twice<'a>(names: impl Iterator<Item = &'a String>) -> Option<String> {

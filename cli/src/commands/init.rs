@@ -127,7 +127,7 @@ fn mapping(current: Option<&Value>, repos: &[Repo], key: &str, team: &DoctorTeam
     // A finished project takes no new issues, as doctor's mapping check skips it.
     for project in team.projects.nodes.iter().filter(|p| p.is_open()) {
         let (id, name) = (project.id.clone(), project.name.clone());
-        let place = Place { team: Some(key.into()), project_id: Some(id.clone()), project: Some(name.clone()) };
+        let place = Place { team: Some(key.into()), project_id: Some(id.clone()), project: Some(name.clone()), values: Vec::new() };
         let unmapped = !defaulted && !map.claims(&Place { team: None, ..place.clone() }) && find_repo(repos, Some(&name)).is_none();
         // By its ID, which a rename keeps and no other team's project has.
         if unmapped && let Some(repo) = ask.project_repo(&name, propose(&name, repos), &names)? {
