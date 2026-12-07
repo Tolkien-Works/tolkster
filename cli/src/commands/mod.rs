@@ -382,7 +382,7 @@ pub const COMMANDS: &[Spec] = &[
     // Its run takes the thread's form too, wherever --thread is, with
     // commands::converse::THREAD_OPTIONS, which the brief check would refuse: no brief names it.
     Spec { words: &["converse"], options: &crate::converse::TURN_OPTIONS, arguments: true, run: converse::run, help: r#"
-  converse <sessionId> --agent-session <uuid> [--request <time>] [--messages-after <time>] --brief <path> [--stale]
+  converse <sessionId> --issue <key> --agent-session <uuid> [--request <time>] [--messages-after <time>] --brief <path> [--stale]
   converse --thread <commentId> --request <time> [--replies-after <time>] --brief <path> [--stale]
                                            one turn of a conversation, run by listen in the
                                            repo's conversations checkout: Claude on the

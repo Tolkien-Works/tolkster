@@ -284,6 +284,8 @@ fn command_line(words: &str, brief: &Path, stale: bool) -> Result<CommandLine, E
 // The brief's path is quoted, so it is a `Line`, which holds no quote.
 pub struct Turn<'a> {
     pub session_id: &'a Id,
+    // The session's issue, whose tracker the turn reads and posts on.
+    pub issue: &'a IssueKey,
     pub agent_session: &'a Id,
     // The request it opens for, which a hand-over of the same request repeats.
     pub request: Option<&'a Time>,
@@ -293,11 +295,12 @@ pub struct Turn<'a> {
     pub stale: bool,
 }
 
-pub const TURN_OPTIONS: [(&str, Kind); 5] = [("agent-session", Kind::String), ("request", Kind::String), ("messages-after", Kind::String), ("brief", Kind::String), ("stale", Kind::Boolean)];
+pub const TURN_OPTIONS: [(&str, Kind); 6] = [("issue", Kind::String), ("agent-session", Kind::String), ("request", Kind::String), ("messages-after", Kind::String), ("brief", Kind::String), ("stale", Kind::Boolean)];
 
 // A turn as `tolkster converse` reads it from its command line.
 pub struct ParsedTurn {
     pub session_id: Id,
+    pub issue: IssueKey,
     pub agent_session: Id,
     pub request: Option<Time>,
     pub messages_after: Option<Time>,
@@ -306,19 +309,19 @@ pub struct ParsedTurn {
 }
 
 impl ParsedTurn {
-    // None when the session, the agent session or the brief is missing.
+    // None when the session, its issue, the agent session or the brief is missing.
     pub fn parse(parsed: &Parsed) -> Result<Option<ParsedTurn>, Error> {
-        let (Some(session_id), Some(agent_session), Some(brief)) = (parsed.first(), parsed.non_empty("agent-session"), parsed.non_empty("brief")) else {
+        let (Some(session_id), Some(issue), Some(agent_session), Some(brief)) = (parsed.first(), parsed.non_empty("issue"), parsed.non_empty("agent-session"), parsed.non_empty("brief")) else {
             return Ok(None);
         };
         let (request, messages_after) = (parsed.non_empty("request").map(Time::check).transpose()?, parsed.non_empty("messages-after").map(Time::check).transpose()?);
-        let turn = ParsedTurn { session_id: turn_id(session_id)?, agent_session: turn_id(agent_session)?, request, messages_after, brief: PathBuf::from(brief), stale: parsed.flag("stale") };
+        let turn = ParsedTurn { session_id: turn_id(session_id)?, issue: IssueKey::check(issue)?, agent_session: turn_id(agent_session)?, request, messages_after, brief: PathBuf::from(brief), stale: parsed.flag("stale") };
         turn.turn().command()?;
         Ok(Some(turn))
     }
 
     pub fn turn(&self) -> Turn<'_> {
-        Turn { session_id: &self.session_id, agent_session: &self.agent_session, request: self.request.as_ref(), messages_after: self.messages_after.as_ref(), brief: &self.brief, stale: self.stale }
+        Turn { session_id: &self.session_id, issue: &self.issue, agent_session: &self.agent_session, request: self.request.as_ref(), messages_after: self.messages_after.as_ref(), brief: &self.brief, stale: self.stale }
     }
 }
 
@@ -330,7 +333,7 @@ impl Turn<'_> {
     pub fn command(&self) -> Result<CommandLine, Error> {
         let request = self.request.map_or(String::new(), |time| format!(" --request {time}"));
         let messages = self.messages_after.map_or(String::new(), |time| format!(" --messages-after {time}"));
-        command_line(&format!("tolkster converse {} --agent-session {}{request}{messages} --brief", self.session_id, self.agent_session), self.brief, self.stale)
+        command_line(&format!("tolkster converse {} --issue {} --agent-session {}{request}{messages} --brief", self.session_id, self.issue, self.agent_session), self.brief, self.stale)
     }
 }
 

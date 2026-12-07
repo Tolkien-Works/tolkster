@@ -2,10 +2,11 @@
 // worker's setup reads the tracker with and every command posts with: above the workflows, as
 // each calls down into one.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use ureq::Agent;
 
+use crate::cli::{TURN_ISSUE_ENV, env};
 use crate::error::Error;
 use crate::issue_state::{self, Started};
 use crate::linear::{self, Reply, with_token};
@@ -241,11 +242,27 @@ impl Calls for Shortcut<'_> {
     }
 }
 
+// A conversation turn's issue, set once by `tolkster converse` for its own reads; the commands
+// its Claude runs read it from TURN_ISSUE_ENV.
+static TURN_ISSUE: OnceLock<IssueKey> = OnceLock::new();
+
+pub fn turn_on(issue: IssueKey) {
+    let _ = TURN_ISSUE.set(issue);
+}
+
+pub fn turn_issue() -> Option<&'static IssueKey> {
+    TURN_ISSUE.get()
+}
+
 // The tracker a worker's command acts on: its own issue's, by the key its launch put in its
-// environment (card::launched), else Linear, as the owner's checkout and a conversation's turn
-// act there.
+// environment (card::launched), else a conversation turn's issue's, else Linear, as the
+// owner's checkout acts there.
 pub fn worker_tracker() -> plain::Tracker {
-    card::launched().and_then(|worker| IssueKey::parse(&worker.issue)).map_or(plain::Tracker::Linear, |key| key.tracker())
+    tracker_of(card::launched().map(|worker| worker.issue), TURN_ISSUE.get().map(|key| key.as_str().to_string()).or_else(|| env(TURN_ISSUE_ENV)))
+}
+
+pub fn tracker_of(worker: Option<String>, turn: Option<String>) -> plain::Tracker {
+    worker.and_then(|issue| IssueKey::parse(&issue)).or_else(|| turn.and_then(|issue| IssueKey::parse(&issue))).map_or(plain::Tracker::Linear, |key| key.tracker())
 }
 
 // What a command posts and writes through, on `tracker`.

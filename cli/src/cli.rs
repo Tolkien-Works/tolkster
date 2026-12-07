@@ -97,6 +97,9 @@ pub fn logged<T, E: std::fmt::Display>(result: Result<T, E>, what: &str) -> Opti
 
 // Set to a conversation turn's own session: `tolkster` then runs only the allowlist's table.
 pub const CONVERSATION_ENV: &str = "TOLKSTER_CONVERSATION";
+// Set to a conversation turn's issue key: it says only which tracker the turn's commands act
+// on (live::worker_tracker), and grants nothing.
+pub const TURN_ISSUE_ENV: &str = "TOLKSTER_TURN_ISSUE";
 
 // Set by `tolkster worker` in its agent's environment to the worker's worktree ID and issue,
 // which its hooks and checkpoints run for (card::launched).
