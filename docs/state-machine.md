@@ -635,6 +635,7 @@ Read as the request transitions are.
 - A deadline is named by the version that armed it, and dropped once its state is left or it is armed again; `takeBack` only once none is owed.
 - A slot is granted only by the coordinator's ledger, on a host with room, and reaches `claimed` only through a decision on a read landing after the grant, or in the step that asked.
 - A waiting place keeps its age and takes the issue's priority as last asked, its own else its parent's.
+- A read's repo replaces the one held only at a newer `updatedAt`, or at the same one when it found a repo.
 - A recipe machine is made, woken, slept, updated or destroyed only by a fleet command, one in flight at a time across all repos, idempotent by what `listen` finds.
 - A request with nowhere to go has a machine of its repo woken or made, unless one is on its way, and otherwise the fleet records why not.
 - No `suspendHost` or `updateHost` goes to a host while a grant names it, a worker's command waits on it or a request is pinned to it, and `updateHost` only to one asleep.
