@@ -7,7 +7,7 @@ import { ownerRelay as relay } from "../relay.ts";
 import { type LinearEnv, ingestSession, PRESENCE_DEADLINE_MS } from "../linear/ingress.ts";
 import { AWAY, NO_ISSUE, NOT_OWNER } from "../linear/decide.ts";
 import { fromShortcutSession, shortcutTime, storyChanges } from "./events.ts";
-import { CODE_MAX, isKept, kept, oauth, postActivity, type ShortcutApp } from "./token.ts";
+import { CODE_MAX, enableSessions, isKept, kept, oauth, postActivity, type ShortcutApp } from "./token.ts";
 
 // Shortcut's ingress adapter, `/webhooks/shortcut`: it checks each delivery's signature, its
 // workspace and the owner, acknowledges the owner's session, and hands the relay ID-only
@@ -158,5 +158,6 @@ export async function installed(request: Request, url: URL, env: Env, trail: Fie
   if (tokens.workspace2_id !== env.SHORTCUT_WORKSPACE_ID) return refuse(trail, 403, "wrong_workspace", "That isn't the configured workspace.");
   await relay(env).shortcutInstalled(tokens);
   trail.workspaceId = tokens.workspace2_id;
-  return new Response("The agent is installed in Shortcut. You can close this tab.");
+  if (!(await enableSessions(tokens))) return refuse(trail, 502, "sessions_not_enabled", "The agent is installed, but Shortcut didn't turn its sessions on, so no assignment or mention reaches it. Click Activate again.");
+  return new Response("The agent is installed in Shortcut, with its sessions on. You can close this tab.");
 }

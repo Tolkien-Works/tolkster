@@ -4,7 +4,7 @@ import type { ShortcutObserverPayload, ShortcutSessionEventPayload } from "@shor
 import { ShortcutOAuthError, type ShortcutOAuthTokens } from "@shortcut/client/v4";
 import { fromShortcutSession, fromStoryChanges, fromStoryComments, STATE_ROLES, stateMap, storyChanges } from "../src/worker/shortcut/events.ts";
 import contract from "./contract.json" with { type: "json" };
-import { CODE_MAX, freshTokens, type Kept, REFRESH_BEFORE_MS, TOKENS } from "../src/worker/shortcut/token.ts";
+import { CODE_MAX, enableSessions, freshTokens, type Kept, REFRESH_BEFORE_MS, TOKENS } from "../src/worker/shortcut/token.ts";
 
 const OWNER = "5f0c0000-0000-4000-8000-000000000001";
 const OTHER = "5f0c0000-0000-4000-8000-000000000002";
@@ -132,6 +132,29 @@ function storage(value: unknown) {
   const map = new Map<string, unknown>([[TOKENS, value]]);
   return { map, get: async <T>(key: string) => map.get(key) as T | undefined, put: async <T>(key: string, v: T) => void map.set(key, v) };
 }
+
+test("an install turns the agent's sessions on in its workspace, and a refusal reads as not on", async () => {
+  const real = globalThis.fetch;
+  const asked: { url: string; method: string; body: unknown; auth: string | null }[] = [];
+  let status = 200;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const request = new Request(input, init);
+    asked.push({ url: request.url, method: request.method, body: await request.json(), auth: request.headers.get("Shortcut-Token") ?? request.headers.get("Authorization") });
+    return new Response(status === 200 ? "{}" : JSON.stringify({ message: "no" }), { status, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  try {
+    assert.equal(await enableSessions(held), true);
+    assert.equal(asked.length, 1);
+    assert.equal(new URL(asked[0]!.url).pathname, "/api/v4/s/agent-sessions/subscription");
+    assert.equal(asked[0]!.method, "PUT");
+    assert.deepEqual(asked[0]!.body, { enabled: true });
+    assert.ok(asked[0]!.auth?.includes("a1"));
+    status = 403;
+    assert.equal(await enableSessions(held), false);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
 
 test("tokens are refreshed only near expiry, and a rotated refresh token is kept", async () => {
   let refreshed = 0;
