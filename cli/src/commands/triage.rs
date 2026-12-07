@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 use ureq::Agent;
 
-use crate::linear::{Relation, StateType};
+use crate::tracker::{Relation, StateType};
 use crate::live::Linear;
 use crate::ports::Calls;
 use crate::args::{self, Kind, Parsed, parse};

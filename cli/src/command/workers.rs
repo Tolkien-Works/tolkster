@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::error::{Error, Unsent};
 use crate::executor;
-use crate::linear::ActivityType;
+use crate::tracker::ActivityType;
 use crate::machine::{Command, Finished, Observed};
 use crate::orca::{self, Listing, Orca, Proof, Typed, Worktree, agent_terminal, agent_worktrees, open_terminals, waits_in};
 use crate::plain::{Id, Terminal, WorktreeId};

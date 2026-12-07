@@ -16,7 +16,6 @@ use crate::request::{Message, Session, Thread};
 use crate::error::Error;
 use crate::machine::{Reader, worker_read};
 use crate::state::{Reading, State, thread_request};
-use crate::linear;
 use crate::live::Linear;
 use crate::ports::Calls;
 use crate::sessions::{Bodies, MESSAGES_ACTIVITIES, Read, lookup, thread_of};
@@ -167,7 +166,7 @@ pub fn render_messages(session: &Session, messages: &[Message], owner_id: &str, 
         .filter(|d| d.again && session.mention.is_none() && d.by.as_deref() == Some(owner_id) && d.at > session.created_at && newest.as_ref().is_none_or(|n| d.at > *n))
         .map(|d| format!("The issue was delegated back to you at {}, after any messages above: the issue is the request again. Carry on with it from where the worktree is.\n", d.at));
     if messages.is_empty() {
-        let delegated = session.mention.is_none() && !answered && session.activities.iter().all(|a| a.kind != linear::Kind::Prompt);
+        let delegated = session.mention.is_none() && !answered && session.activities.iter().all(|a| a.kind != crate::tracker::Kind::Prompt);
         let since = if unread { " since your last read" } else { "" };
         let none = if since.is_empty() { "No unanswered messages" } else { "No new messages" };
         out.push_str(&format!("{none} in session {}{on}{since}.\n", session.id));

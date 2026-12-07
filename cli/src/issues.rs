@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use crate::error::Error;
 use crate::estimates::{Estimation, Scale};
 use crate::issue_state::WorkflowState;
-use crate::linear::{Nodes, Ref, Relation};
+use crate::linear::{Nodes, Ref};
+use crate::tracker::Relation;
 
 // `value` under `key` in a mutation's input, when there is one.
 pub fn put(input: &mut serde_json::Map<String, Value>, key: &str, value: Option<impl serde::Serialize>) {

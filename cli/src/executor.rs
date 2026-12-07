@@ -14,7 +14,7 @@ use crate::brief::review_size;
 use crate::review_pass::ReviewSize;
 use crate::error::{Error, Waits};
 use crate::config::ladder::{Ladder, Launch};
-use crate::linear::{ActivityInput, ActivityType};
+use crate::tracker::{ActivityInput, ActivityType};
 use crate::machine::{Command, Finished, Resume};
 use crate::onboard;
 use crate::orca::{Host, Listing, Orca, Place, Proof, Status, Typed, Worktree, agent_in, agent_terminal, find_repo, project_id, repo_name, waits_in};

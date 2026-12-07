@@ -16,7 +16,7 @@ fn a_teams_states_and_triage_setting_decode_from_linears_answer() {
     let team = decode::<Read>(answer, &answer_to(STATES)).unwrap().team;
     assert!(!team.triage_enabled);
     let kinds: Vec<_> = team.states.nodes.iter().map(|s| (s.id.as_str(), s.state_type, s.position)).collect();
-    assert_eq!(kinds, [("s1", crate::linear::StateType::Backlog, 0.0), ("s2", crate::linear::StateType::Started, 1.5), ("s3", crate::linear::StateType::Other, 2.0)]);
+    assert_eq!(kinds, [("s1", crate::tracker::StateType::Backlog, 0.0), ("s2", crate::tracker::StateType::Started, 1.5), ("s3", crate::tracker::StateType::Other, 2.0)]);
 }
 
 #[test]

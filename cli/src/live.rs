@@ -8,8 +8,9 @@ use serde_json::Value;
 use ureq::Agent;
 
 use crate::error::Error;
-use crate::issue_state::{self, Review, Started, WorkflowState};
-use crate::linear::{self, ActivityInput, CreatedIssue, IssueRef, PlanInput, Relation, Reply, with_token};
+use crate::issue_state::{self, Started, WorkflowState};
+use crate::linear::{self, Reply, with_token};
+use crate::tracker::{ActivityInput, CreatedIssue, IssueRef, PlanInput, Relation, Review};
 use crate::plain::{CommandId, Id, IssueKey};
 use crate::ports::{Begun, Calls, Candidate, CommentFacts, IssueFacts, Machines, Reaped, Tracker, TriageQueue, comment_facts};
 use crate::post;

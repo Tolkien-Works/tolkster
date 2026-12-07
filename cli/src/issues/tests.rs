@@ -45,14 +45,6 @@ fn an_estimate_is_written_only_on_the_teams_scale() {
 }
 
 #[test]
-fn blocked_by_is_the_other_issue_blocking_this_one() {
-    assert_eq!(Relation::Blocks.input("a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "blocks" }));
-    assert_eq!(Relation::BlockedBy.input("a", "b"), json!({ "issueId": "b", "relatedIssueId": "a", "type": "blocks" }));
-    assert_eq!(Relation::Related.input("a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "related" }));
-    assert_eq!(Relation::DuplicateOf.input("a", "b"), json!({ "issueId": "a", "relatedIssueId": "b", "type": "duplicate" }));
-}
-
-#[test]
 fn relations_are_found_by_direction_and_type() {
     let issue: Relations<Identified> = decode(json!({
         "id": "i1", "identifier": "TW-1",

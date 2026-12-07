@@ -21,8 +21,9 @@ use crate::estimates::Scale;
 use crate::github::Reader;
 use serde_json::Value;
 
-use crate::issue_state::{Review, WorkflowState};
-use crate::linear::{ActivityInput, CreatedIssue, IssueRef, PlanInput, Ref, Relation, Reply, StateType};
+use crate::issue_state::WorkflowState;
+use crate::linear::{Ref, Reply};
+use crate::tracker::{ActivityInput, CreatedIssue, IssueRef, PlanInput, Relation, Review, StateType};
 use crate::orca::Orca;
 use crate::plain::{CommandId, Id, IssueKey, Time};
 use crate::config::repo_map::Place;

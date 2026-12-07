@@ -10,7 +10,8 @@ use ureq::Agent;
 use crate::error::Error;
 use crate::estimates::with_team_fields;
 use crate::issues::{Identified, Relations, RELATION_FIELDS};
-use crate::linear::{IssueRef, Nodes, Ref, StateOf, graphql, read_as, read_with};
+use crate::linear::{Nodes, Ref, StateOf, graphql, read_as, read_with};
+use crate::tracker::IssueRef;
 use crate::sessions::workspace::FilingTeam;
 use crate::sessions::{OfApp, Through, issue_sessions};
 

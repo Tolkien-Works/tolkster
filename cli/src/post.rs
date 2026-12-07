@@ -6,7 +6,8 @@
 use std::time::Duration;
 
 use crate::error::Error;
-use crate::linear::{ActivityInput, Reply};
+use crate::linear::Reply;
+use crate::tracker::ActivityInput;
 use crate::ports::Calls;
 use crate::state::{Store, derived_uuid, holding};
 use crate::trace::{self, Work};

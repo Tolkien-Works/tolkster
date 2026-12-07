@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::args::{Kind, parse};
 use crate::cli::read_body;
 use crate::error::Error;
-use crate::linear::{PlanInput, steps};
+use crate::tracker::{PlanInput, steps};
 use crate::live::Linear;
 use crate::ports::Calls;
 
@@ -34,7 +34,7 @@ fn parse_plan(argv: &[String], read_body: impl FnOnce(&str) -> Result<String, Er
     }
     let text = read_body(source)?;
     let value: Value = serde_json::from_str(&text).map_err(|error| Error::Usage(format!("the plan isn't JSON: {error}")))?;
-    Ok(PlanInput { agent_session_id: agent_session_id.into(), steps: steps(&value)? })
+    Ok(PlanInput { session_id: agent_session_id.into(), steps: steps(&value)? })
 }
 
 #[cfg(test)]

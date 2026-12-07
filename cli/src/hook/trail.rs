@@ -21,7 +21,7 @@ use super::transcript::{End, ToolUse, ends, known_outcome, tool_calls};
 use super::whereabouts::{Mark, Progress, Span, credit, mark, one_line, plan_run, progress, report};
 use super::{CHANGING, CHECKING, Call, Tool, Report, SHIPPING, UNDERSTANDING, may_post_after};
 use crate::git::Move;
-use crate::linear::{ActivityContent, ActivityInput, PlanStep};
+use crate::tracker::{ActivityContent, ActivityInput, PlanStep};
 use crate::voice;
 
 // What a line stands for: a step's text, on one line, or a key of voice.json's `phases`.
@@ -77,7 +77,7 @@ pub fn activity(session: &str, line: &Line, commits: &[String]) -> Option<Activi
     let said: Vec<String> = count.into_iter().chain(checks.iter().cloned()).collect();
     let list: Vec<String> = commits.iter().chain(&checks).map(|item| format!("- {item}")).collect();
     Some(ActivityInput {
-        agent_session_id: session.into(),
+        session_id: session.into(),
         content: ActivityContent::Action {
             action,
             parameter: if said.is_empty() { "done".into() } else { said.join(" · ") },

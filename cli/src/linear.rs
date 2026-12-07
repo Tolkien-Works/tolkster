@@ -1,5 +1,5 @@
-// What the CLI needs from Linear: an app-actor token, raw GraphQL, and the shape of an
-// agent activity. Linear has no Rust SDK; this mirrors src/shared/linear.ts.
+// What the CLI needs from Linear: an app-actor token, raw GraphQL, and Linear's shapes for
+// what a command tells a tracker (tracker.rs). Linear has no Rust SDK; this mirrors src/shared/linear.ts.
 
 use std::collections::HashMap;
 use std::panic::Location;
@@ -19,15 +19,12 @@ use crate::json::{decode, loose, loose_each};
 use crate::plain::IssueKey;
 use crate::time::now_ms;
 use crate::trace::{self, Call};
+use crate::tracker::{ActivityContent, ActivityInput, ActivityType, CreatedIssue, PlanInput, Relation, StateType};
 
-mod activity;
 mod cost;
-mod plan;
 mod release;
 mod token;
-pub use activity::{ActivityContent, ActivityInput, ActivityType, Choice, Kind};
 use cost::Limits;
-pub use plan::{PlanInput, PlanStep, steps};
 pub use release::create_release_pipeline;
 #[cfg(feature = "develop")]
 pub use release::sync_release;
@@ -71,12 +68,58 @@ pub fn create_url(name: &str, worker: &WorkerUrl) -> String {
     format!("https://linear.app/settings/api/applications/new?manifest={}", url_part(&manifest(name, worker).to_string()))
 }
 
+// A session's plan as `agentSessionUpdate` takes it: whole, without `until`.
+pub fn plan_json(input: &PlanInput) -> Value {
+    let plan: Vec<Value> = input.steps.iter().map(|s| json!({ "content": s.content, "status": s.status })).collect();
+    json!({ "id": input.session_id, "input": { "plan": plan } })
+}
+
+// An activity as `agentActivityCreate` takes it.
+pub fn activity_json(input: &ActivityInput) -> Value {
+    let content = match &input.content {
+        ActivityContent::Text { kind, body } => json!({ "type": kind.as_str(), "body": body }),
+        ActivityContent::Action { action, parameter, result } => {
+            let mut content = json!({ "type": ActivityType::Action.as_str(), "action": action, "parameter": parameter });
+            if let Some(result) = result {
+                content["result"] = json!(result);
+            }
+            content
+        }
+    };
+    let mut json = json!({ "agentSessionId": input.session_id, "content": content });
+    if input.ephemeral {
+        json["ephemeral"] = json!(true);
+    }
+    if let Some(id) = &input.id {
+        json["id"] = json!(id);
+    }
+    if !input.options.is_empty() {
+        let options: Vec<Value> = input.options.iter().map(|c| json!({ "label": c.label, "value": c.value })).collect();
+        json["signal"] = json!("select");
+        json["signalMetadata"] = json!({ "options": options });
+    }
+    json
+}
+
+// An activity's type from its content's `__typename`: None for a prompt, or for a type Linear
+// adds later.
+pub fn activity_type(typename: &str) -> Option<ActivityType> {
+    match typename {
+        "AgentActivityThoughtContent" => Some(ActivityType::Thought),
+        "AgentActivityElicitationContent" => Some(ActivityType::Elicitation),
+        "AgentActivityResponseContent" => Some(ActivityType::Response),
+        "AgentActivityErrorContent" => Some(ActivityType::Error),
+        "AgentActivityActionContent" => Some(ActivityType::Action),
+        _ => None,
+    }
+}
+
 const UPDATE_SESSION: &str = "mutation SessionUpdate($id: String!, $input: AgentSessionUpdateInput!) {
   agentSessionUpdate(id: $id, input: $input) { success }
 }";
 
 pub fn update_plan(agent: &Agent, access_token: &str, input: &PlanInput) -> Result<(), Error> {
-    mutate::<Success>(agent, access_token, "agentSessionUpdate", UPDATE_SESSION, input.to_json()).map(|_| ())
+    mutate::<Success>(agent, access_token, "agentSessionUpdate", UPDATE_SESSION, plan_json(input)).map(|_| ())
 }
 
 // An external link on session `session_id`, e.g. the PR.
@@ -102,7 +145,7 @@ pub fn create_activity(agent: &Agent, access_token: &str, input: &ActivityInput)
     struct Created {
         agent_activity: Activity,
     }
-    let created: Created = mutate(agent, access_token, "agentActivityCreate", CREATE_ACTIVITY, json!({ "input": input.to_json() }))?;
+    let created: Created = mutate(agent, access_token, "agentActivityCreate", CREATE_ACTIVITY, json!({ "input": activity_json(input) }))?;
     Ok(created.agent_activity.created_at)
 }
 
@@ -128,7 +171,7 @@ fn activities_request(inputs: &[&ActivityInput]) -> (Vec<String>, String, Value)
     let params: Vec<String> = names.iter().map(|a| format!("${a}: AgentActivityCreateInput!")).collect();
     let fields: Vec<String> = names.iter().map(|a| format!("{a}: agentActivityCreate(input: ${a}) {{ success }}")).collect();
     let query = format!("mutation AgentActivitiesCreate({}) {{ {} }}", params.join(", "), fields.join(" "));
-    let variables = Value::Object(names.iter().cloned().zip(inputs.iter().map(|input| input.to_json())).collect());
+    let variables = Value::Object(names.iter().cloned().zip(inputs.iter().map(|input| activity_json(input))).collect());
     (names, query, variables)
 }
 
@@ -172,25 +215,15 @@ pub fn update_comment(agent: &Agent, access_token: &str, comment_id: &str, body:
     mutate::<Success>(agent, access_token, "commentUpdate", UPDATE_COMMENT, json!({ "id": comment_id, "input": { "body": body } })).map(|_| ())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Relation {
-    Blocks,
-    BlockedBy,
-    Related,
-    DuplicateOf,
-}
-
-impl Relation {
-    // Linear has no blocked-by type: "A is blocked by B" is "B blocks A".
-    pub fn input(self, issue: &str, other: &str) -> Value {
-        let (from, to, kind) = match self {
-            Relation::Blocks => (issue, other, "blocks"),
-            Relation::BlockedBy => (other, issue, "blocks"),
-            Relation::Related => (issue, other, "related"),
-            Relation::DuplicateOf => (issue, other, "duplicate"),
-        };
-        json!({ "issueId": from, "relatedIssueId": to, "type": kind })
-    }
+// Linear has no blocked-by type: "A is blocked by B" is "B blocks A".
+pub fn relation_input(relation: Relation, issue: &str, other: &str) -> Value {
+    let (from, to, kind) = match relation {
+        Relation::Blocks => (issue, other, "blocks"),
+        Relation::BlockedBy => (other, issue, "blocks"),
+        Relation::Related => (issue, other, "related"),
+        Relation::DuplicateOf => (issue, other, "duplicate"),
+    };
+    json!({ "issueId": from, "relatedIssueId": to, "type": kind })
 }
 
 const RELATE: &str = "mutation Relate($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }";
@@ -198,17 +231,10 @@ const RELATE: &str = "mutation Relate($input: IssueRelationCreateInput!) { issue
 // Relates issue `a` to `b` as `relation` says: `Relation::BlockedBy` is "a is blocked by b".
 #[track_caller]
 pub fn relate(agent: &Agent, access_token: &str, relation: Relation, a: &str, b: &str) -> Result<(), Error> {
-    mutate::<Success>(agent, access_token, "issueRelationCreate", RELATE, json!({ "input": relation.input(a, b) })).map(|_| ())
+    mutate::<Success>(agent, access_token, "issueRelationCreate", RELATE, json!({ "input": relation_input(relation, a, b) })).map(|_| ())
 }
 
 const CREATE_ISSUE: &str = "mutation Create($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }";
-
-#[derive(Debug, Deserialize)]
-pub struct CreatedIssue {
-    pub id: String,
-    pub identifier: String,
-    pub url: String,
-}
 
 // The new issue's id, identifier and url.
 #[track_caller]
@@ -297,69 +323,10 @@ pub struct Ref {
     pub id: String,
 }
 
-// An issue named by `{ id identifier }`.
-#[derive(Clone, Debug, Deserialize)]
-pub struct IssueRef {
-    pub id: String,
-    pub identifier: String,
-}
-
 // A label, or anything else, by its name alone.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Named {
     pub name: String,
-}
-
-// Decoded by name, so a type Linear adds later is `Other` rather than a failed read.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(from = "String")]
-pub enum StateType {
-    Triage,
-    Backlog,
-    Unstarted,
-    Started,
-    Completed,
-    Canceled,
-    // Linear's Duplicate status: it has ended, as a cancelled issue has.
-    Duplicate,
-    // Anything Linear adds later: neither unstarted nor finished.
-    Other,
-}
-
-impl StateType {
-    const NAMED: [(StateType, &str); 7] = [
-        (StateType::Triage, "triage"),
-        (StateType::Backlog, "backlog"),
-        (StateType::Unstarted, "unstarted"),
-        (StateType::Started, "started"),
-        (StateType::Completed, "completed"),
-        (StateType::Canceled, "canceled"),
-        (StateType::Duplicate, "duplicate"),
-    ];
-
-    pub fn is_unstarted(self) -> bool {
-        matches!(self, StateType::Triage | StateType::Backlog | StateType::Unstarted)
-    }
-
-    pub fn is_finished(self) -> bool {
-        matches!(self, StateType::Completed) || self.is_cancelled()
-    }
-
-    pub fn is_cancelled(self) -> bool {
-        matches!(self, StateType::Canceled | StateType::Duplicate)
-    }
-}
-
-impl From<String> for StateType {
-    fn from(name: String) -> StateType {
-        StateType::from(name.as_str())
-    }
-}
-
-impl From<&str> for StateType {
-    fn from(name: &str) -> StateType {
-        Self::NAMED.iter().find(|(_, n)| *n == name).map_or(StateType::Other, |(t, _)| *t)
-    }
 }
 
 // `state { type }`.

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use crate::brief::{self, Checkouts, open_session, reading_prompt};
 use crate::cli::write_file;
 use crate::config::Config;
-use crate::linear::{Relation, StateType};
+use crate::tracker::{Relation, StateType};
 use crate::error::Error;
 use crate::sessions::{ClosedIssue, ClosedRead, Neighbour};
 use crate::git::{self, Merge};

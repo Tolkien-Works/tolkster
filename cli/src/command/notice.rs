@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use crate::error::Error;
-use crate::linear::{ActivityInput, ActivityType};
+use crate::tracker::{ActivityInput, ActivityType};
 use crate::machine::{Command, Finished, Notice};
 use crate::plain::Id;
 use crate::ports::Ports;

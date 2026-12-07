@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::args::js_trim;
 use crate::error::Error;
@@ -76,16 +76,6 @@ fn plan_status(status: &str) -> Option<&'static str> {
 
 #[derive(Debug, PartialEq)]
 pub struct PlanInput {
-    pub agent_session_id: String,
+    pub session_id: String,
     pub steps: Vec<PlanStep>,
 }
-
-impl PlanInput {
-    pub fn to_json(&self) -> Value {
-        let plan: Vec<Value> = self.steps.iter().map(|s| json!({ "content": s.content, "status": s.status })).collect();
-        json!({ "id": self.agent_session_id, "input": { "plan": plan } })
-    }
-}
-
-#[cfg(test)]
-mod tests;

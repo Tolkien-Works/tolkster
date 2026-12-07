@@ -3,7 +3,7 @@
 // it, is the Durable Object's machines' (docs/state-machine.md): nothing here decides it.
 
 use crate::estimates::{Scale, Size};
-use crate::linear::{Kind, StateType};
+use crate::tracker::{Kind, StateType};
 use crate::plain::{Id, IssueKey, Time};
 use crate::config::repo_map::Place;
 use crate::state::{Delegation, Record};

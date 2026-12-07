@@ -15,7 +15,7 @@ use crate::exec::run_command;
 use crate::git;
 use crate::hook::redact::{self, Scrub};
 use crate::hook::{self, BACKGROUND_FOR_MS, Call, Doing, MOST_BYTES, Report, Run, Tick, closes_terminal, commits, commits_since, committed, doing, ended, known, last_report, made_at, may_post_after, moments, moved_on, narrate, pairing, parse_call, parse_output, parse_state, pr_since, previous, reaches, report_through, run_of, sub_agents, tail_back, timing, trail, transcript_session, whereabouts};
-use crate::linear::{ActivityContent, ActivityInput, ActivityType, PlanInput};
+use crate::tracker::{ActivityContent, ActivityInput, ActivityType, PlanInput};
 use crate::machine::agent_state;
 use crate::plain::{Id, relative};
 use crate::post::{post_once, posted_of, send, send_all};
@@ -284,7 +284,7 @@ fn trail(agent: &Agent, call: &Call, tail: &str, worker: &Launched) {
             return Ok(0);
         }
         let planned = plan.map_or(Ok(()), |steps| {
-            let input = PlanInput { agent_session_id: id.to_string(), steps };
+            let input = PlanInput { session_id: id.to_string(), steps };
             Linear(agent).set_plan(&input)
         });
         if lines.is_empty() {
@@ -439,7 +439,7 @@ fn scoped(agent: &Agent, worker: &Launched, session_id: &Id) -> Result<bool, Err
 fn paired(session: &str, kind: &str, at: &At, minutes: Option<u64>, failed: Option<Option<bool>>) -> Option<ActivityInput> {
     let (head, phrase) = (voice::head(at)?, voice::action(kind)?);
     Some(ActivityInput {
-        agent_session_id: session.into(),
+        session_id: session.into(),
         content: ActivityContent::Action {
             action: head,
             parameter: minutes.map_or_else(|| phrase.to_string(), |n| format!("{phrase} · {n} min")),
