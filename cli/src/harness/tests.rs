@@ -15,8 +15,8 @@ fn a_worker_is_launched_with_its_hooks_and_its_prompt_last() {
     let prompt: Line = "Read the file".into();
     // No MCP servers but the empty file's, and `--settings` after it, so the prompt that
     // follows isn't taken for another MCP file. No shell reads them, so a path may hold a space.
-    assert_eq!(args(&CLAUDE, true, Some(&launch), Some(hooks), &prompt), ["--continue", "--model", "claude-sonnet-5-5", "--effort", "high", "--strict-mcp-config", "--mcp-config", mcp.as_str(), "--settings", "C:/Users/some one/.claude/tolkster-briefs/hooks.json", "Read the file"]);
-    assert_eq!(args(&CLAUDE, false, None, None, &prompt), ["Read the file"]);
+    assert_eq!(args(&CLAUDE, true, Some(&launch), Some(hooks), &prompt), ["--continue", "--disable-slash-commands", "--model", "claude-sonnet-5-5", "--effort", "high", "--strict-mcp-config", "--mcp-config", mcp.as_str(), "--settings", "C:/Users/some one/.claude/tolkster-briefs/hooks.json", "Read the file"]);
+    assert_eq!(args(&CLAUDE, false, None, None, &prompt), ["--disable-slash-commands", "Read the file"]);
     // Another harness's flags, and no settings it doesn't read.
     let stub = Launch::new(&STUB, "stub-large", "deep");
     assert_eq!(args(&STUB, true, Some(&stub), Some(hooks), &prompt), ["--resume-last", "--no-trust-dialog", "--no-mcp", "-m", "stub-large", "--depth", "deep", "Read the file"]);
@@ -25,8 +25,8 @@ fn a_worker_is_launched_with_its_hooks_and_its_prompt_last() {
     assert!(continued(Some(&Launch { effort: "high".into(), ..stub.clone() })).is_err());
     assert!(continued(Some(&Launch { harness: "codex".into(), ..stub })).is_err());
     // A line a terminal's shell reads is plain, its model a plain name, never extra flags.
-    assert_eq!(command(None).unwrap().as_str(), "claude");
-    assert_eq!(continued(Some(&launch)).unwrap().as_str(), "claude --continue --model claude-sonnet-5-5 --effort high");
+    assert_eq!(command(None).unwrap().as_str(), "claude --disable-slash-commands");
+    assert_eq!(continued(Some(&launch)).unwrap().as_str(), "claude --continue --disable-slash-commands --model claude-sonnet-5-5 --effort high");
     assert!(continued(Some(&crate::config::ladder::Launch { model: "opus --dangerously-skip-permissions".into(), ..launch })).is_err());
     assert_eq!(serde_json::from_str::<serde_json::Value>(NO_MCP).unwrap(), serde_json::json!({ "mcpServers": {} }));
     // Before a shell call or a sub-agent, the call waits on the start's post, so the post

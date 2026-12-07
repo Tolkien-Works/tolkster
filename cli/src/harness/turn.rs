@@ -15,7 +15,7 @@ use crate::plain::Id;
 use crate::state::new_uuid;
 
 use super::{NO_MCP, STRICT_MCP, config_dir};
-use crate::harnesses::PROGRAM;
+use crate::harnesses::{CLAUDE, PROGRAM};
 
 // A turn runs in auto mode, as a session of the owner's does, with no tool list: one fixed
 // for every repo refused what turns needed, a call at a time.
@@ -44,11 +44,12 @@ fn transcript(config_dir: &Path, folder: &Path, session: &str) -> PathBuf {
     config_dir.join("projects").join(slug).join(format!("{session}.jsonl"))
 }
 
-// With no MCP servers, as a worker (NO_MCP), given as text: no shell reads it. Its input
-// stays open for the turn's next message, and its output says when Claude is done with each.
+// With no MCP servers and no skills listing, as a worker's (NO_MCP, CLAUDE's `unattended`), given
+// as text: no shell reads it. Its input stays open for the turn's next message, and its output
+// says when Claude is done with each.
 fn args(session: &str, resume: bool) -> Vec<String> {
     let resume = if resume { "--resume" } else { "--session-id" };
-    [STRICT_MCP, "--mcp-config", NO_MCP, "-p", resume, session, "--permission-mode", PERMISSION_MODE, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"].map(String::from).into()
+    [STRICT_MCP, "--mcp-config", NO_MCP, "-p", resume, session, "--permission-mode", PERMISSION_MODE, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"].map(String::from).into_iter().chain(CLAUDE.unattended.iter().map(|flag| flag.to_string())).collect()
 }
 
 pub struct Started {

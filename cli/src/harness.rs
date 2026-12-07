@@ -119,7 +119,8 @@ pub const HOOKS: &str = include_str!("../hooks.json");
 
 // The MCP servers a worker or a turn (`turn`) starts with, beside the hooks: none. A server such as a
 // plugin's Linear acts as the owner, where Tolkster posts only through `tolkster`, and Claude
-// starts seconds sooner without connecting to them. Plugins' skills and hooks still load.
+// starts seconds sooner without connecting to them. Plugins' hooks still load; their skills
+// don't, with the flag `unattended` gives Claude.
 pub const NO_MCP: &str = "{\"mcpServers\":{}}";
 pub const STRICT_MCP: &str = "--strict-mcp-config";
 
