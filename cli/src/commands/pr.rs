@@ -349,8 +349,9 @@ pub fn review_pass(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     print_json(&decision)?;
     let Some(session) = session else { return Ok(0) };
     // The decision is printed: nothing after it fails the command.
+    let Some(calls) = logged(calls(agent), "couldn't post how the review was decided") else { return Ok(0) };
     for note in [decision.sized_note(), decision.note()].into_iter().flatten() {
-        logged(send(&*calls(agent)?, &ActivityInput::text(&session, ActivityType::Thought, &note, false)), "couldn't post how the review was decided");
+        logged(send(&*calls, &ActivityInput::text(&session, ActivityType::Thought, &note, false)), "couldn't post how the review was decided");
     }
     Ok(0)
 }

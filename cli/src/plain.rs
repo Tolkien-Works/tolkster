@@ -210,8 +210,9 @@ impl Tracker {
 impl IssueKey {
     // The tracker of a key a person wrote, on a command line or as a branch name: `sc-<n>`, in
     // any case, as a branch name lowers it, is a Shortcut story, and every other key a Linear
-    // issue's, as no Linear team keyed `SC` is taken (repo_map::story_team). Read only where the
-    // key was written: what a launch acts on carries its tracker (TrackedId, TRACKER_ENV).
+    // issue's, as no Linear team keyed `SC` is taken (repo_map::story_team). Also a stored key's
+    // canonical form and a reap's split; never what a launch acts on, which carries its
+    // tracker (TrackedId, TRACKER_ENV).
     pub fn written_tracker(&self) -> Tracker {
         if self.0.get(..3).is_some_and(|head| head.eq_ignore_ascii_case("sc-")) { Tracker::Shortcut } else { Tracker::Linear }
     }

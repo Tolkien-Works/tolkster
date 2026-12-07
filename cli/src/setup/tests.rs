@@ -41,6 +41,12 @@ fn the_launch_line_is_plain_and_read_back_as_it_was_written() {
     let line = worker(start(true, false)).command().unwrap();
     assert_eq!(line.as_str(), "tolkster worker s1 --issue TW-1 --tracker linear --repo tolkster --model claude-sonnet-5-5 --effort high --review above --plan-first");
     assert!(Worker { build: Sha::parse(&"a1".repeat(20)), ..worker(How::Continue(Resume::Message)) }.command().unwrap().as_str().ends_with(&format!("--build {} --continue --then message", "a1".repeat(20))));
+    // Its build reads alone, whatever else the line holds, so an older host levels first.
+    let sha = "a1".repeat(20);
+    let argv = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+    assert_eq!(build_of(&argv(&["s1", "--issue", "TW-1", "--a-later-option", "x", "--build", &sha])), Sha::parse(&sha));
+    assert_eq!(build_of(&argv(&["s1", &format!("--build={sha}")])), Sha::parse(&sha));
+    assert_eq!((build_of(&argv(&["s1", "--build", "main"])), build_of(&argv(&["s1", "--build"]))), (None, None));
     // A build that isn't a full commit is refused, not read.
     assert!(Worker::parse(&crate::args::parse(&["s1".to_string(), "--issue".into(), "TW-1".into(), "--tracker".into(), "linear".into(), "--build".into(), "main".into(), "--continue".into(), "--then".into(), "message".into()], &OPTIONS, true).unwrap()).is_err());
     // A model that isn't a plain name, as a record could only have if tampered with, launches nothing.

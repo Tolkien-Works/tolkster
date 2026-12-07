@@ -227,6 +227,15 @@ impl Worker {
     }
 }
 
+// The line's `--build`, read before the line is, so a host on an older build, which would refuse
+// an option it doesn't know yet, still levels first (prebuilt::level). None for none, or one
+// that isn't a full commit.
+pub fn build_of(argv: &[String]) -> Option<Sha> {
+    let at = argv.iter().position(|word| word == "--build" || word.starts_with("--build="))?;
+    let value = argv[at].strip_prefix("--build=").or_else(|| argv.get(at + 1).map(String::as_str))?;
+    Sha::parse(value)
+}
+
 // A repo's name as the line carries it, unquoted: letters, digits, `.`, `_` and `-`.
 fn plain_repo(repo: &RepoName) -> bool {
     !repo.starts_with('-') && repo.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))

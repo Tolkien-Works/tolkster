@@ -17,17 +17,19 @@ use crate::plain::Tracker;
 use crate::ports;
 use crate::runtime::settings;
 use crate::harness;
-use crate::setup::{Host, OPTIONS, Worker, set_up};
+use crate::setup::{Host, OPTIONS, Worker, build_of, set_up};
 use crate::state::State;
 use crate::trade;
 use crate::update;
 
 pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
-    let worker = Worker::parse(&parse(argv, &OPTIONS, true)?)?;
     let files = files()?;
     update::clear_old();
-    // First, before any call that spends the Worker's tokens: a new build starts this again.
-    let mut problems: Vec<String> = worker.build.as_ref().and_then(|wanted| prebuilt::level(agent, &files, wanted, argv)).into_iter().collect();
+    // First, before any call that spends the Worker's tokens, and before the line is read
+    // strictly, so a line with an option this build doesn't know yet still makes it level: a
+    // new build starts this again.
+    let mut problems: Vec<String> = build_of(argv).and_then(|wanted| prebuilt::level(agent, &files, &wanted, argv)).into_iter().collect();
+    let worker = Worker::parse(&parse(argv, &OPTIONS, true)?)?;
     let (config, state) = (settings(&files)?, State::open(agent, &files)?);
     // First, so a host that can't sign its agent in sets up nothing.
     let token = trade::claude(agent, &files)?;
