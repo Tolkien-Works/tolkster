@@ -103,6 +103,7 @@ test("a queued request's commands carry what it waits for", () => {
   const wire = () => toWire(command("readIssue", {}, S), s, "TW-1").args;
   // The request's session rides along: the owner's pick of a story's repo is read there.
   assert.deepEqual(wire(), { sessionId: S });
+  assert.deepEqual(Object.keys(contract.commands.find((c) => c.id === "c-1")!.args), ["sessionId"]);
   assert.deepEqual(toWire(command("readIssue", {}, "issue"), s, "TW-1").args, {});
   sess.machine = { state: "queued", version: 1, deadlines: [], stop: null };
   assert.deepEqual(wire(), { sessionId: S });

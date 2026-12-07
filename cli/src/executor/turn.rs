@@ -13,7 +13,7 @@ use crate::machine::{Command, Finished};
 use crate::orca::{Terminal, find_repo, open_terminals};
 use crate::plain::{Id, IssueKey, RepoName, Time};
 use crate::ports::Ports;
-use crate::request::Session;
+use crate::request::{Session, routed_repo};
 use crate::state::Conversation;
 use crate::time::{iso, now_ms};
 use crate::trace::{self, Undone, Work};
@@ -38,7 +38,7 @@ pub fn turn(config: &Config, ports: &mut Ports, command: &Command, session_id: &
 
 fn turn_in(call: &mut Call, session: &Session, request: Option<&Time>, after: Option<&Time>) -> Result<Finished, Error> {
     let Call { config, command, session_id, issue, .. } = *call;
-    let Some((repo_id, repo)) = find_repo(&call.ports.orca.repos(None)?, config.repos.repo_for(&issue.place)) else {
+    let Some((repo_id, repo)) = find_repo(&call.ports.orca.repos(None)?, routed_repo(config, call.ports.tracker, issue, Some(session_id))?.as_deref()) else {
         trace::event(Work::NoRepo { issue: command.identifier.clone() });
         return Ok(Finished::failed());
     };

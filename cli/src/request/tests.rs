@@ -151,8 +151,8 @@ fn a_duplicate_has_ended_as_a_cancelled_issue_has() {
 }
 
 // A story whose value reaches several repos runs in the one the owner's newest prompt in the
-// request's session names, ignoring case: anyone else's reply, a reply naming none of them, or a
-// session on another issue picks nothing. A value reaching one repo needs no reply.
+// request's session naming one names, ignoring case, a later message keeping it: anyone else's
+// reply, replies naming none of them, or a session on another issue pick nothing. A value reaching one repo needs no reply.
 #[test]
 fn only_the_owners_reply_naming_a_choice_picks_a_storys_repo() {
     let mut config = crate::ports::fake::config("");
@@ -167,7 +167,9 @@ fn only_the_owners_reply_naming_a_choice_picks_a_storys_repo() {
     assert_eq!(picked(vec![prompt(1, OWNER, " villages admin ")], &shared, &shared).as_deref(), Some("Villages Admin"));
     assert_eq!(picked(vec![prompt(1, OWNER, "Villages"), prompt(2, STRANGER, "Villages Admin")], &shared, &shared).as_deref(), Some("Villages"));
     assert_eq!(picked(vec![prompt(1, STRANGER, "Villages")], &shared, &shared), None);
-    assert_eq!(picked(vec![prompt(1, OWNER, "Villages"), prompt(2, OWNER, "the other one")], &shared, &shared), None);
+    assert_eq!(picked(vec![prompt(1, OWNER, "Villages"), prompt(2, OWNER, "try again")], &shared, &shared).as_deref(), Some("Villages"));
+    assert_eq!(picked(vec![prompt(1, OWNER, "Villages"), prompt(2, OWNER, "villages admin")], &shared, &shared).as_deref(), Some("Villages Admin"));
+    assert_eq!(picked(vec![prompt(1, OWNER, "the other one")], &shared, &shared), None);
     assert_eq!(picked(vec![prompt(1, OWNER, "Villages")], &Issue { id: "i2".into(), ..shared.clone() }, &shared), None);
     assert_eq!(routed_repo(&config, &crate::ports::fake::Linear::default(), &shared, None).unwrap(), None);
     // One repo: no session is read.

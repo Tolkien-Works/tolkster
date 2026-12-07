@@ -64,6 +64,8 @@ fn the_contract_fixture_has_every_kind_of_command_and_each_reads() {
         assert!(command.order.is_ok(), "{}: {:?}", command.id, command.order);
     }
     let by_id = |id: &str| commands.iter().find(|c| c.id == id).unwrap();
+    // The request's session a read carries, where the owner picks a story's repo (route.ts).
+    assert_eq!(by_id("c-1").order, Ok(Order::ReadIssue { session_id: Some("s-1".into()) }));
     let worktree = WorktreeId::from("r1::D:/wt/tw-1");
     // The wait a queued request's command carries, which the Worker's `queued` sends.
     let queued = by_id("c-13").queued.as_ref().unwrap();

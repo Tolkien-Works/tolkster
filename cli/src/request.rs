@@ -303,8 +303,8 @@ impl Thread {
 }
 
 // The display name of the repo the issue's work runs in (`RepoMap::repo_for`), or, for a story
-// whose values reach several (`RepoMap::choices`), the one the owner's newest prompt in
-// `session_id` names, ignoring case: the request's session, read only then. The names come
+// whose values reach several (`RepoMap::choices`), the one the owner's newest prompt naming one
+// in `session_id` names, ignoring case, so a later "try again" keeps it: the request's session, read only then. The names come
 // from config and only the owner's reply picks among them; no other text, nor an agent, does.
 pub fn routed_repo(config: &Config, tracker: &dyn Tracker, issue: &Issue, session_id: Option<&Id>) -> Result<Option<String>, Error> {
     let choices = config.repos.choices(&issue.place);
@@ -316,8 +316,9 @@ pub fn routed_repo(config: &Config, tracker: &dyn Tracker, issue: &Issue, sessio
     if session.issue.as_ref().is_none_or(|i| i.id != issue.id) {
         return Ok(None);
     }
-    let reply = session.activities.iter().find(|a| a.kind == Kind::Prompt && a.author_id.as_deref() == Some(config.owner.id.as_str())).and_then(|a| a.body.as_deref());
-    Ok(reply.and_then(|reply| choices.into_iter().find(|c| c.trim().eq_ignore_ascii_case(reply.trim()))).map(String::from))
+    let owners = session.activities.iter().filter(|a| a.kind == Kind::Prompt && a.author_id.as_deref() == Some(config.owner.id.as_str()));
+    let named = |a: &Activity| a.body.as_deref().and_then(|reply| choices.iter().find(|c| c.trim().eq_ignore_ascii_case(reply.trim())));
+    Ok(owners.filter_map(named).next().map(|c| c.to_string()))
 }
 
 #[cfg(test)]
