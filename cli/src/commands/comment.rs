@@ -70,7 +70,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         let closed = parse_closed(&read_closed(agent, closed)?.issue)?;
         let found = with_token(agent, |token| issue_ref(agent, token, id))?;
         let target = IssueKey::parse(&found.identifier).ok_or_else(|| Error::Failed("the issue's identifier isn't plain".into()))?;
-        let (target_id, target) = (Id::parse(&found.id).ok_or_else(|| Error::Failed("the issue's ID isn't plain".into()))?, target.upper());
+        let (target_id, target) = (Id::parse(&found.id).ok_or_else(|| Error::Failed("the issue's ID isn't plain".into()))?, target.canonical());
         may_comment(&closed, &target).map_err(Error::Failed)?;
         if !tolksters_issues(agent, std::slice::from_ref(&closed.identifier), &owner)?.contains_key(closed.identifier.as_str()) {
             return Err(Error::Failed(format!("{} isn't mine: I add context only for issues I worked on", closed.identifier)));

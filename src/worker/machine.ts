@@ -1,7 +1,9 @@
+import { ISSUE_KEY } from "../shared/issue-key.ts";
 import { TIME } from "../shared/linear.ts";
 import { READERS, RESULTS, type CommandKind, type Reader, type Result } from "./machine/types.ts";
 import { TERMINAL } from "./machine/validate.ts";
-import { MAX_IDLE_MINUTES } from "./machine/fleet.ts";
+import { FLEET, MAX_IDLE_MINUTES } from "./machine/fleet.ts";
+import { TRIAGE } from "./machine/triage.ts";
 import { SHA } from "./github.ts";
 import { HOST, ID, type Outcome, WORKTREE } from "./state.ts";
 import { type Hosts, parseHosts, parseSettings, type Settings } from "./machine/fleet.ts";
@@ -97,6 +99,7 @@ export const MAX_LISTED = 1000;
 
 // Predicates, not check.ts's throwing checks: a report that fails is dropped (null), not refused.
 const id = (v: unknown): v is string => typeof v === "string" && ID.test(v);
+const issueKey = (v: unknown): v is string => typeof v === "string" && ISSUE_KEY.test(v);
 const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 const one = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === "string" && (list as readonly string[]).includes(v);
 
@@ -107,7 +110,7 @@ export function parseReport(message: unknown): Report | null {
   const r = (message ?? {}) as Record<string, unknown>;
   switch (r.report) {
     case "commandResult": {
-      if (typeof r.id !== "string" || !COMMAND_ID.test(r.id) || !id(r.issueId) || !count(r.version) || !one(RESULTS, r.result)) return null;
+      if (typeof r.id !== "string" || !COMMAND_ID.test(r.id) || !(issueKey(r.issueId) || r.issueId === TRIAGE || r.issueId === FLEET) || !count(r.version) || !one(RESULTS, r.result)) return null;
       const detail = r.detail ?? {};
       if (typeof detail !== "object" || Array.isArray(detail) || JSON.stringify(detail).length > MAX_DETAIL) return null;
       return { report: "commandResult", id: r.id, issueId: r.issueId, version: r.version, result: r.result, detail: detail as Record<string, unknown> };
@@ -123,13 +126,13 @@ export function parseReport(message: unknown): Report | null {
       return id(r.sessionId) && id(r.activityId) && typeof r.at === "string" && TIME.test(r.at) && one(READERS, r.reader) ? { report: r.report, sessionId: r.sessionId, activityId: r.activityId, at: r.at, reader: r.reader } : null;
     case "chainRecorded": {
       const children = r.children;
-      if (!id(r.issueId) || !id(r.sessionId) || !id(r.run) || !Array.isArray(children) || children.length > MAX_CHILDREN || !children.every(id)) return null;
+      if (!issueKey(r.issueId) || !id(r.sessionId) || !id(r.run) || !Array.isArray(children) || children.length > MAX_CHILDREN || !children.every(issueKey)) return null;
       return { report: "chainRecorded", issueId: r.issueId, sessionId: r.sessionId, run: r.run, children: children as string[] };
     }
     case "landed":
-      return id(r.issueId) && id(r.sessionId) && typeof r.head === "string" && SHA.test(r.head) ? { report: "landed", issueId: r.issueId, sessionId: r.sessionId, head: r.head } : null;
+      return issueKey(r.issueId) && id(r.sessionId) && typeof r.head === "string" && SHA.test(r.head) ? { report: "landed", issueId: r.issueId, sessionId: r.sessionId, head: r.head } : null;
     case "mergeAsked":
-      return id(r.issueId) && id(r.sessionId) && count(r.pr) && r.pr > 0 ? { report: "mergeAsked", issueId: r.issueId, sessionId: r.sessionId, pr: r.pr } : null;
+      return issueKey(r.issueId) && id(r.sessionId) && count(r.pr) && r.pr > 0 ? { report: "mergeAsked", issueId: r.issueId, sessionId: r.sessionId, pr: r.pr } : null;
     case "config": {
       const settings = parseSettings(r);
       return settings === null ? null : { report: "config", ...settings };

@@ -39,7 +39,7 @@ use crate::scheduler::{Acted, answer, turn_ended, watch_terminal};
 use crate::sessions::HISTORIES_PER_READ;
 use crate::state::new_token;
 use crate::converse::{self, InThread};
-use crate::plain::{Id, IssueKey, Time, WorktreeId};
+use crate::plain::{Id, IssueKey, Time, TrackedId, WorktreeId};
 use crate::hosts::{self, Pacing};
 use crate::trace::{self, Triage, Work};
 use crate::triage::{self, Opened};
@@ -185,7 +185,7 @@ fn carried(config: &Config, ports: &mut Ports, command: &Command, order: &Order,
             // returned after. One already taken back, or delegated to someone else since, is
             // left as it is (`release_issue`).
             let delegations = ports.records.delegations(children)?;
-            let ours = children.iter().filter(|child| delegations.get(child.as_str()).is_some_and(|d| d.parent_issue_id == command.issue_id));
+            let ours = children.iter().filter(|child| delegations.get(child.as_str()).is_some_and(|d| d.parent_issue_id == command.issue));
             let failures: Vec<Error> = ours.filter_map(|child| ports.linear.release_issue(child).err()).collect();
             match failures.into_iter().next() {
                 Some(error) => Err(error),
@@ -306,7 +306,7 @@ fn start_triage(config: &Config, ports: &mut Ports, issue_ids: &[Id], beat: &dyn
     };
     let started = triage::start(&start, &mut filed, ports.orca, &mut write_file, ports.records, &new_token())?;
     trace::event(Triage::Started(started.notes));
-    let waiting: Vec<&Id> = asked.iter().filter(|(identifier, _)| started.waiting.contains(identifier)).map(|(_, id)| *id).collect();
+    let waiting: Vec<TrackedId> = asked.iter().filter(|(identifier, _)| started.waiting.contains(identifier)).map(|(_, id)| TrackedId::linear(id)).collect();
     Ok(match started.opened {
         Some(opened) => {
             (ports.watch)(&opened.terminal);

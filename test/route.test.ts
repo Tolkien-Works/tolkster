@@ -8,9 +8,11 @@ import { fromReport, stateType, toEvent, toWire } from "../src/worker/route.ts";
 import type { Routed } from "../src/worker/intake.ts";
 import contract from "./contract.json" with { type: "json" };
 
-const ISSUE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const ISSUE = "linear:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const S = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const B = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const B = "linear:dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+// A comment, by its Linear ID.
+const C = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const DELIVERY = "11111111-2222-4333-8444-555555555555";
 const AT = "2026-10-01T00:00:00.000Z";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -24,7 +26,7 @@ test("Linear's state types are the machine's three", () => {
 test("each intake event becomes one the machine takes", () => {
   const session = { deliveryId: DELIVERY, issueId: ISSUE, sessionId: S, at: AT, commentId: null };
   const events: Routed[] = [
-    { ...session, kind: "sessionStarted", trust: "owner", sessionKind: "mention", commentId: B },
+    { ...session, kind: "sessionStarted", trust: "owner", sessionKind: "mention", commentId: C },
     { ...session, kind: "sessionStarted", trust: "reply", sessionKind: "mention" },
     { ...session, kind: "sessionStarted", trust: "chain", sessionKind: "delegation" },
     { ...session, kind: "ownerPrompted", trust: "owner", sessionKind: "delegation" },
@@ -45,7 +47,7 @@ test("each intake event becomes one the machine takes", () => {
   const started = made.slice(0, 3) as { sessionKind: string; byOwner: boolean }[];
   assert.deepEqual(started.map((e) => [e.sessionKind, e.byOwner]), [["mention", true], ["reply", true], ["chain", false]]);
   // A mention's names the comment it began on; one without a comment names none.
-  assert.deepEqual(made.slice(0, 2).map((e) => (e as { comment?: string }).comment), [B, undefined]);
+  assert.deepEqual(made.slice(0, 2).map((e) => (e as { comment?: string }).comment), [C, undefined]);
   assert.equal((made[4] as { byOwner: boolean }).byOwner, true);
   assert.deepEqual(made.slice(5, 7).map((e) => (e as { by: unknown }).by), ["owner", null]);
   assert.deepEqual(made[7], { id: DELIVERY, issue: ISSUE, kind: "issueStateChanged", state: "cancelled", triage: false, parent: null, at: AT });

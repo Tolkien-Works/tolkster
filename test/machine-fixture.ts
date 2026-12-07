@@ -11,12 +11,15 @@ import type { Command, DeadlineKind, Event, IssueFacts, IssueRead, RequestState,
 export const NOW = 1_800_000_000_000;
 export const MIN = 60_000;
 export const HOUR = 60 * MIN;
-export const ISSUE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+export const ISSUE = "linear:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 export const S = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 export const S2 = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-export const B = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
-export const B2 = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
-export const P = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+export const B = "linear:dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+export const B2 = "linear:eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+export const P = "linear:ffffffff-ffff-4fff-8fff-ffffffffffff";
+// Comments, by their Linear IDs.
+export const C = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+export const C2 = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 export const T0 = "2026-10-01T00:00:00.000Z";
 export const T1 = "2026-10-01T01:00:00.000Z";
 export const T2 = "2026-10-01T02:00:00.000Z";

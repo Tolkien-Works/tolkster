@@ -212,7 +212,7 @@ impl Session {
     pub fn tolksters_own(&self) -> bool {
         let (Some(delegation), Some(issue), None) = (&self.delegation, &self.issue, &self.mention) else { return false };
         let by_tolkster = self.creator_id.is_none() || self.creator_id == self.app_user_id;
-        by_tolkster && delegation.issue_id == issue.id && issue.parent.as_ref().is_some_and(|p| p.id == delegation.parent_issue_id)
+        by_tolkster && delegation.issue_id.linear_id().is_some_and(|i| i == issue.id) && issue.parent.as_ref().is_some_and(|p| delegation.parent_issue_id.linear_id().is_some_and(|d| d == p.id))
     }
 
     // The parent is still delegated to Tolkster and hasn't been cancelled. Undelegating or

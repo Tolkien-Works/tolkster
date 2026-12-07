@@ -254,7 +254,7 @@ fn a_block_names_two_plain_identifiers() {
 fn middle(root: impl FnOnce(&mut crate::request::Parent)) -> crate::request::Session {
     let mut parent = crate::request::Parent { id: "i0".into(), identifier: "TW-0".into(), state_type: StateType::Started, delegate_id: Some(crate::request::tests::APP.into()), priority: 0, undelegated_at: None, canceled_at: None, updated_at: None, delegated_by: None };
     root(&mut parent);
-    let delegation = Delegation { issue_id: "i1".into(), parent_issue_id: "i0".into(), session_id: "s1".into(), at: crate::request::tests::at(0) };
+    let delegation = Delegation { issue_id: "linear:i1".into(), parent_issue_id: "linear:i0".into(), session_id: "s1".into(), at: crate::request::tests::at(0) };
     crate::request::Session { creator_id: None, issue: Some(crate::request::Issue { parent: Some(parent), ..issue() }), delegation: Some(delegation), ..session(vec![]) }
 }
 

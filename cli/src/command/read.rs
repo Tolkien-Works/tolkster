@@ -7,7 +7,7 @@ use crate::linear::StateType;
 use crate::error::Error;
 use crate::machine::{Command, Finished};
 use crate::orca::find_repo;
-use crate::plain::Id;
+use crate::plain::{Id, TrackedId};
 use crate::ports::{CommentKind, IssueFacts, Ports};
 use crate::request::Issue;
 use crate::config::Config;
@@ -25,7 +25,7 @@ pub(super) fn read_issue(config: &Config, ports: &mut Ports, command: &Command) 
     // sub-issue of Tolkster's that no history entry read says who delegated.
     let recorded = match &issue.parent {
         Some(parent) if issue.delegated.is_none() && issue.delegate_id.as_deref() == Some(viewer_id.as_str()) => {
-            ports.records.delegations(&[Id::check(&issue.id)?])?.remove(&issue.id).filter(|d| d.parent_issue_id == parent.id).map(|d| d.at)
+            ports.records.delegations(&[Id::check(&issue.id)?])?.remove(&issue.id).filter(|d| d.parent_issue_id.linear_id().is_some_and(|p| p == parent.id)).map(|d| d.at)
         }
         _ => None,
     };
@@ -77,7 +77,7 @@ pub fn issue_read(issue: &Issue, updated_at: &str, ids: &Ids, repo: Option<Strin
     let parent = match &issue.parent {
         None => Value::Null,
         Some(p) => json!({
-            "id": p.id,
+            "id": TrackedId::of_linear(&p.id).ok_or("its parent was read without a plain ID")?,
             "delegated": p.delegate_id.as_deref() == Some(ids.viewer),
             "by": delegated_by(p.delegate_id.as_deref(), p.delegated_by.as_ref().map(Option::as_deref), false, ids),
             "state": state_of(p.state_type),
@@ -123,7 +123,7 @@ pub fn issue_read(issue: &Issue, updated_at: &str, ids: &Ids, repo: Option<Strin
 }
 
 fn members<'b>(list: impl Iterator<Item = &'b crate::request::Blocker>, what: &str, triage: bool) -> Result<Vec<Value>, String> {
-    list.map(|b| match (&b.id, &b.updated_at) {
+    list.map(|b| match (b.id.as_deref().and_then(TrackedId::of_linear), &b.updated_at) {
         (Some(id), Some(at)) if triage => Ok(json!({ "id": id, "done": b.state_type.is_finished(), "triage": b.state_type == StateType::Triage, "updatedAt": at })),
         (Some(id), Some(at)) => Ok(json!({ "id": id, "done": b.state_type.is_finished(), "updatedAt": at })),
         _ => Err(format!("{what} was read without its ID or clock")),

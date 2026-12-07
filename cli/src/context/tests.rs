@@ -121,7 +121,7 @@ fn an_issue_has_one_context_comment_created_then_updated_in_place() {
     let (records, linear) = (FakeRecords::default(), Linear::default());
     assert_eq!(write(&records, &linear, "first", 0, 1, "t1").unwrap(), Some(Wrote::Created));
     let first = records.context_comment("i-12").unwrap().unwrap();
-    assert_eq!((first.issue_id.as_str(), first.at.as_str()), ("i-12", t(1).as_str()));
+    assert_eq!((first.issue_id.as_str(), first.at.as_str()), ("linear:i-12", t(1).as_str()));
     assert_eq!(write(&records, &linear, "second", 1, 2, "t2").unwrap(), Some(Wrote::Updated));
     assert_eq!(bodies(&linear), ["i-12: second"]);
     let second = records.context_comment("i-12").unwrap().unwrap();

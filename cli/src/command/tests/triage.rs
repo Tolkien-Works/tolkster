@@ -44,7 +44,7 @@ fn a_triage_start_leaves_out_what_may_not_be_triaged_and_says_what_still_waits()
     let started = carried(&config, &linear, &records, &mut fake::Orca::on(&world), &start_triage(&["i3", "i4", "i5", "i7", "i2", "i6"])).unwrap();
     assert_eq!(started.detail["session"]["issues"], json!(["TW-2"]));
     // TW-6 is past the batch; TW-1, which wasn't asked about, waits in the queue.
-    assert_eq!(started.detail["waiting"], json!(["i6"]));
+    assert_eq!(started.detail["waiting"], json!(["linear:i6"]));
     // The batch of one reads a history for each candidate it reaches, TW-5 and then TW-2.
     assert_eq!(*linear.triage_reads.borrow(), ["queue", "issues", "histories", "histories"]);
 }

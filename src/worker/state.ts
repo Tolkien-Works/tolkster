@@ -23,7 +23,8 @@
 // runtime holds other events back while a handler awaits storage (input gates), so each
 // operation below is atomic.
 
-import { IDENTIFIER, TIME } from "../shared/linear.ts";
+import { ANY_IDENTIFIER, ISSUE_KEY } from "../shared/issue-key.ts";
+import { TIME } from "../shared/linear.ts";
 import { check, Invalid, list, object, str, whole } from "./check.ts";
 import { type Triage, TRIAGE_KEY, triaging } from "./machine/triage.ts";
 import { pruneDue, type Storage } from "./storage.ts";
@@ -219,7 +220,7 @@ function worktree(value: unknown): string {
 
 function worker(value: unknown): WorkerRecord {
   const w = object(value, "worker");
-  str(w.issue, IDENTIFIER, "worker.issue");
+  str(w.issue, ANY_IDENTIFIER, "worker.issue");
   check(typeof w.rungFrom === "string" && RUNG_FROM.includes(w.rungFrom), "worker.rungFrom");
   return { issue: w.issue as string, worktreeId: worktree(w.worktreeId), sessionId: str(w.sessionId, ID, "worker.sessionId"), at: str(w.at, TIME, "worker.at"), launch: launch(w.launch), rungFrom: w.rungFrom as RungFrom };
 }
@@ -245,12 +246,12 @@ function checkout(value: unknown): CheckoutRecord {
 
 function contextComment(value: unknown): ContextComment {
   const c = object(value, "comment");
-  return { issueId: str(c.issueId, ID, "comment.issueId"), commentId: str(c.commentId, UUID, "comment.commentId"), at: str(c.at, TIME, "comment.at") };
+  return { issueId: str(c.issueId, ISSUE_KEY, "comment.issueId"), commentId: str(c.commentId, UUID, "comment.commentId"), at: str(c.at, TIME, "comment.at") };
 }
 
 function delegation(value: unknown): Delegation {
   const d = object(value, "delegation");
-  return { issueId: str(d.issueId, ID, "delegation.issueId"), parentIssueId: str(d.parentIssueId, ID, "delegation.parentIssueId"), sessionId: str(d.sessionId, ID, "delegation.sessionId"), at: str(d.at, TIME, "delegation.at") };
+  return { issueId: str(d.issueId, ISSUE_KEY, "delegation.issueId"), parentIssueId: str(d.parentIssueId, ISSUE_KEY, "delegation.parentIssueId"), sessionId: str(d.sessionId, ID, "delegation.sessionId"), at: str(d.at, TIME, "delegation.at") };
 }
 
 // What a reset (storage.ts) keeps of these records, each rebuilt in its current shape: each
@@ -313,17 +314,17 @@ export function operation(body: unknown): Operation {
     case "delegate":
       return { op: "delegate", delegation: delegation(o.delegation) };
     case "delegations":
-      return { op: "delegations", issues: list(o.issues, "issues", 1000).map((i) => str(i, ID, "issue id")) };
+      return { op: "delegations", issues: list(o.issues, "issues", 1000).map((i) => str(i, ISSUE_KEY, "issue id")) };
     case "checkouts":
       return { op: "checkouts" };
     case "setCheckout":
       return { op: "setCheckout", checkout: checkout(o.checkout) };
     case "contextComment":
-      return { op: "contextComment", issueId: str(o.issueId, ID, "issueId") };
+      return { op: "contextComment", issueId: str(o.issueId, ISSUE_KEY, "issueId") };
     case "setContextComment":
       return { op: "setContextComment", comment: contextComment(o.comment) };
     case "triaging":
-      str(o.identifier, IDENTIFIER, "identifier");
+      str(o.identifier, ANY_IDENTIFIER, "identifier");
       return { op: "triaging", session: str(o.session, ID, "session"), identifier: o.identifier as string };
     default:
       throw new Invalid("unknown op");
@@ -455,7 +456,7 @@ export async function forgetGone(storage: Storage, worktreeId: string, missingMs
 export async function recordSessionEvent(storage: Storage, appUserId: string, issueId: string | null, nowMs: number): Promise<void> {
   if ((await storage.get<string>(APP_USER)) !== str(appUserId, ID, "app user id")) await storage.put(APP_USER, appUserId);
   if (issueId === null) return;
-  const key = SESSION_ISSUE + str(issueId, ID, "issue id");
+  const key = SESSION_ISSUE + str(issueId, ISSUE_KEY, "issue id");
   const seenMs = await storage.get<number>(key);
   if (seenMs === undefined || nowMs - seenMs >= SESSION_ISSUE_REFRESH_MS || nowMs < seenMs) await storage.put(key, nowMs);
 }
@@ -466,7 +467,7 @@ export async function recordSessionEvent(storage: Storage, appUserId: string, is
 export async function tolkstersIssues(storage: Storage, issueIds: string[], nowMs: number): Promise<{ appUserId: string | null; withSessions: string[] }> {
   const withSessions: string[] = [];
   for (const issueId of issueIds) {
-    if (!ID.test(issueId)) continue;
+    if (!ISSUE_KEY.test(issueId)) continue;
     const seenMs = await storage.get<number>(SESSION_ISSUE + issueId);
     if (seenMs !== undefined && nowMs - seenMs <= SESSION_ISSUE_KEEP_MS) withSessions.push(issueId);
   }
@@ -476,7 +477,7 @@ export async function tolkstersIssues(storage: Storage, issueIds: string[], nowM
 // The delegation Tolkster recorded for the sub-issue `issueId`, or null if there is none
 // younger than DELEGATION_KEEP_MS.
 export async function delegated(storage: Storage, issueId: string, nowMs: number): Promise<Delegation | null> {
-  const stored = await storage.get<StoredDelegation>(DELEGATED + str(issueId, ID, "issue id"));
+  const stored = await storage.get<StoredDelegation>(DELEGATED + str(issueId, ISSUE_KEY, "issue id"));
   if (!stored || nowMs - stored.storedMs > DELEGATION_KEEP_MS) return null;
   const { storedMs: _, ...kept } = stored;
   return kept;

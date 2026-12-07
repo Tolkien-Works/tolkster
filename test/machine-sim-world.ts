@@ -8,9 +8,9 @@ import { type AgentStatus, type Checks, type Command, type CommandResult, type C
 import { type Command as Wire, type Result } from "../src/worker/machine.ts";
 import { CHILD, type Meets, NAP_HOSTS, type Outcome, PARENT, type PrAct } from "./machine-sim-steps.ts";
 
-export const ISSUES = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
+export const ISSUES = ["linear:11111111-1111-4111-8111-111111111111", "linear:22222222-2222-4222-8222-222222222222"];
 // The blocker of the first issue.
-export const BLOCKER = "33333333-3333-4333-8333-333333333333";
+export const BLOCKER = "linear:33333333-3333-4333-8333-333333333333";
 // The simulator's clock starts here, and Linear's with it.
 export const START_MS = 1_800_000_000_000;
 export const REPO = "repo";

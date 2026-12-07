@@ -32,7 +32,7 @@ const HEAD_SHA: &str = "2878d3d0c7b1f9e4a5d6c3b2a1f0e9d8c7b6a5f4";
 const BASE_SHA: &str = "ba5e1111111111111111111111111111111111aa";
 
 fn command(id: &str, identifier: &str) -> Command {
-    let line = json!({ "type": "command", "id": id, "kind": "readIssue", "issueId": "i1", "identifier": identifier, "version": 1, "urgent": false, "args": { "sessionId": "s-1" } });
+    let line = json!({ "type": "command", "id": id, "kind": "readIssue", "issueId": "linear:i1", "identifier": identifier, "version": 1, "urgent": false, "args": { "sessionId": "s-1" } });
     crate::machine::parse_command(&line).unwrap().unwrap()
 }
 
@@ -50,7 +50,7 @@ fn order(id: &str, order: Order) -> Command {
         Order::MergePr { .. } => Kind::MergePr,
         _ => Kind::DeliverMessage,
     };
-    Command { id: id.into(), kind, issue_id: "i1".into(), identifier: "TW-1".into(), version: 1, urgent: false, order: Ok(order), queued: None }
+    Command { id: id.into(), kind, issue: "linear:i1".into(), issue_id: "i1".into(), identifier: "TW-1".into(), version: 1, urgent: false, order: Ok(order), queued: None }
 }
 
 fn start() -> Command {

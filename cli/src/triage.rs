@@ -22,8 +22,8 @@ use crate::trace::{Refusal, TriageNote};
 const TRIAGE: &str = include_str!("../briefs/triage.md");
 
 pub fn parse_candidate(issue: &TriageNode) -> Result<Candidate, Error> {
-    let identifier = IssueKey::parse(&issue.identifier).ok_or_else(|| Error::Failed("an issue's identifier isn't plain".into()))?.upper();
-    let mut related: Vec<IssueKey> = Relation::Related.related(&issue.relations).into_iter().filter_map(|r| Some(IssueKey::parse(&r.other.identifier)?.upper())).filter(|other| *other != identifier).collect();
+    let identifier = IssueKey::parse(&issue.identifier).ok_or_else(|| Error::Failed("an issue's identifier isn't plain".into()))?.canonical();
+    let mut related: Vec<IssueKey> = Relation::Related.related(&issue.relations).into_iter().filter_map(|r| Some(IssueKey::parse(&r.other.identifier)?.canonical())).filter(|other| *other != identifier).collect();
     related.sort();
     related.dedup();
     Ok(Candidate {
@@ -90,7 +90,7 @@ fn held(store: &dyn Store, claim: &str) -> Result<bool, Error> {
 
 // Taken for good before `tolkster triage` posts its verdict: one verdict per issue.
 pub fn verdict_claim(identifier: &IssueKey) -> String {
-    claim_name(ClaimKind::Verdict, &identifier.upper())
+    claim_name(ClaimKind::Verdict, &identifier.canonical())
 }
 
 // Whether a verdict on `identifier`, of the team `team_id`, may name `other`: another

@@ -25,9 +25,9 @@ async function intake(storage: Storage, event: In, nowMs: number, chained: Chain
 
 const NOW = Date.parse("2026-10-01T12:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
-const ISSUE = "0a1b2c3d-0000-4000-8000-000000000001";
-const OTHER = "0a1b2c3d-0000-4000-8000-000000000002";
-const FOURTH = "0a1b2c3d-0000-4000-8000-000000000004";
+const ISSUE = "linear:0a1b2c3d-0000-4000-8000-000000000001";
+const OTHER = "linear:0a1b2c3d-0000-4000-8000-000000000002";
+const FOURTH = "linear:0a1b2c3d-0000-4000-8000-000000000004";
 const SESSION = "0a1b2c3d-0000-4000-8000-0000000000aa";
 const CHAIN_SESSION = "0a1b2c3d-0000-4000-8000-0000000000ab";
 const REPO = "tolkien-works/tolkster";

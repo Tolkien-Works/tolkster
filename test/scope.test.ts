@@ -16,14 +16,14 @@ const WORKTREES = { wsl: "wsl@repo::/w/a", mac: "mac@repo::/w/b", local: "repo::
 async function seeded(): Promise<MemoryStorage> {
   const storage = new MemoryStorage();
   for (const [name, worktreeId] of Object.entries(WORKTREES)) {
-    const store = newStore(`i-${name}`);
+    const store = newStore(`linear:i-${name}`);
     store.facts.worktree = { id: worktreeId, branch: name, version: 1 };
-    await storage.put(`machine:issue:i-${name}`, store);
-    await storage.put(`intake:session:s-${name}`, `i-${name}`);
+    await storage.put(`machine:issue:linear:i-${name}`, store);
+    await storage.put(`intake:session:s-${name}`, `linear:i-${name}`);
     await storage.put(`worker:${worktreeId}`, { issue: "TW-1", worktreeId, sessionId: `s-${name}`, at: AT, launch, rungFrom: "claim" });
   }
   // A session the Durable Object holds no issue for.
-  await storage.put("intake:session:s-orphan", "i-gone");
+  await storage.put("intake:session:s-orphan", "linear:i-gone");
   return storage;
 }
 
@@ -35,11 +35,11 @@ test("a host's credential passes its own workers' reports, reads and records", a
     { op: "report", report: "agentWorking", worktreeId: WORKTREES.wsl, at: AT, elapsedMs: 0 },
     { op: "report", report: "workerRead", sessionId: "s-wsl", activityId: "a1", at: AT, reader: "worker" },
     { op: "report", report: "workerAnswered", sessionId: "s-wsl", activityId: "a1", at: AT, reader: "worker" },
-    { op: "report", report: "chainRecorded", issueId: "i-wsl", sessionId: "s-wsl", run: "r1", children: ["c1"] },
-    { op: "report", report: "landed", issueId: "i-wsl", sessionId: "s-wsl", head: "0123456789abcdef0123456789abcdef01234567" },
+    { op: "report", report: "chainRecorded", issueId: "linear:i-wsl", sessionId: "s-wsl", run: "r1", children: ["linear:c1"] },
+    { op: "report", report: "landed", issueId: "linear:i-wsl", sessionId: "s-wsl", head: "0123456789abcdef0123456789abcdef01234567" },
     { op: "session", sessionId: "s-wsl" },
     { op: "record", sessionId: "s-wsl", change: { read: { pr: 1, at: AT } } },
-    { op: "delegate", delegation: { issueId: "c1", parentIssueId: "i-wsl", sessionId: "s-wsl", at: AT } },
+    { op: "delegate", delegation: { issueId: "linear:c1", parentIssueId: "linear:i-wsl", sessionId: "s-wsl", at: AT } },
   ];
   for (const body of own) assert.equal(await call(storage, body), null, JSON.stringify(body));
 });
@@ -51,30 +51,30 @@ test("a host's credential is refused every other host's, the workstation's and t
       { op: "report", report: "agentIdle", worktreeId: WORKTREES[other as keyof typeof WORKTREES], at: AT, elapsedMs: 0 },
       { op: "report", report: "workerRead", sessionId: `s-${other}`, activityId: "a1", at: AT, reader: "worker" },
       { op: "report", report: "workerAnswered", sessionId: `s-${other}`, activityId: "a1", at: AT, reader: "worker" },
-      { op: "report", report: "chainRecorded", issueId: `i-${other}`, sessionId: `s-${other}`, run: "r1", children: ["c1"] },
-      { op: "report", report: "landed", issueId: `i-${other}`, sessionId: `s-${other}`, head: "0123456789abcdef0123456789abcdef01234567" },
+      { op: "report", report: "chainRecorded", issueId: `linear:i-${other}`, sessionId: `s-${other}`, run: "r1", children: ["linear:c1"] },
+      { op: "report", report: "landed", issueId: `linear:i-${other}`, sessionId: `s-${other}`, head: "0123456789abcdef0123456789abcdef01234567" },
         { op: "record", sessionId: `s-${other}`, change: {} },
-      { op: "delegate", delegation: { issueId: "c1", parentIssueId: `i-${other}`, sessionId: `s-${other}`, at: AT } },
+      { op: "delegate", delegation: { issueId: "linear:c1", parentIssueId: `linear:i-${other}`, sessionId: `s-${other}`, at: AT } },
       { op: "startWorker", worker: { issue: "TW-1", worktreeId: WORKTREES[other as keyof typeof WORKTREES], sessionId: `s-${other}`, at: AT, launch, rungFrom: "claim" } },
       { op: "forgetWorker", worktreeId: WORKTREES[other as keyof typeof WORKTREES] },
     ]),
     // A session no issue is held for, and a turn's report on the host's own.
     { op: "record", sessionId: "s-wsl", change: { conversation: { agentSession: UUID, terminal: "term_1", at: AT } } },
-    { op: "delegate", delegation: { issueId: "c1", parentIssueId: "i-wsl", sessionId: "s-mac", at: AT } },
-    { op: "report", report: "chainRecorded", issueId: "i-wsl", sessionId: "s-mac", run: "r1", children: ["c1"] },
-    { op: "report", report: "landed", issueId: "i-wsl", sessionId: "s-mac", head: "0123456789abcdef0123456789abcdef01234567" },
+    { op: "delegate", delegation: { issueId: "linear:c1", parentIssueId: "linear:i-wsl", sessionId: "s-mac", at: AT } },
+    { op: "report", report: "chainRecorded", issueId: "linear:i-wsl", sessionId: "s-mac", run: "r1", children: ["linear:c1"] },
+    { op: "report", report: "landed", issueId: "linear:i-wsl", sessionId: "s-mac", head: "0123456789abcdef0123456789abcdef01234567" },
     { op: "report", report: "workerRead", sessionId: "s-wsl", activityId: "a1", at: AT, reader: "turn" },
     { op: "report", report: "turnIdle", sessionId: "s-wsl", terminal: "term_1", at: AT },
     // What only `listen` reports, on its socket.
     { op: "report", report: "config", cap: 3, slots: {}, repos: {}, machines: {} },
     { op: "report", report: "worktreeGone", worktreeId: WORKTREES.wsl, sequence: 1 },
-    { op: "report", report: "commandResult", id: "c1", issueId: "i-wsl", version: 1, result: "ok", detail: {} },
+    { op: "report", report: "commandResult", id: "c1", issueId: "linear:i-wsl", version: 1, result: "ok", detail: {} },
     { op: "take", claims: [{ name: "comment-i-wsl", ttlMs: null }], token: TOKEN },
     { op: "release", claims: ["comment-i-wsl"], token: TOKEN },
     { op: "checkouts" },
     { op: "setCheckout", checkout: { repoId: "repo", worktreeId: "repo::/w", at: AT } },
-    { op: "contextComment", issueId: "i-wsl" },
-    { op: "setContextComment", comment: { issueId: "i-wsl", commentId: UUID, at: AT } },
+    { op: "contextComment", issueId: "linear:i-wsl" },
+    { op: "setContextComment", comment: { issueId: "linear:i-wsl", commentId: UUID, at: AT } },
     { op: "triaging", session: "s-wsl", identifier: "TW-1" },
     { op: "startWorker", worker: { issue: "TW-1", worktreeId: WORKTREES.wsl, sessionId: "s-wsl", at: AT, launch, rungFrom: "claim" } },
     { op: "forgetWorker", worktreeId: WORKTREES.wsl },
@@ -92,25 +92,25 @@ test("a host's credential is refused every other host's, the workstation's and t
 
 test("a host reads only its own sessions and delegations, the rest as none", async () => {
   const storage = await seeded();
-  await storage.put("delegated:i-wsl", { issueId: "i-wsl", parentIssueId: "p", sessionId: "s-wsl", at: AT, storedMs: 1 });
-  await storage.put("delegated:i-mac", { issueId: "i-mac", parentIssueId: "p", sessionId: "s-mac", at: AT, storedMs: 1 });
+  await storage.put("delegated:linear:i-wsl", { issueId: "linear:i-wsl", parentIssueId: "linear:p", sessionId: "s-wsl", at: AT, storedMs: 1 });
+  await storage.put("delegated:linear:i-mac", { issueId: "linear:i-mac", parentIssueId: "linear:p", sessionId: "s-mac", at: AT, storedMs: 1 });
   await storage.put("session:s-wsl", { reads: [] });
   await storage.put("session:s-mac", { reads: [] });
   const read = JSON.parse((await call(storage, { op: "read", sessions: ["s-wsl", "s-mac", "s-orphan"] }))!.body) as { records: Record<string, unknown> };
   assert.deepEqual(Object.entries(read.records).map(([id, record]) => [id, record !== null]), [["s-wsl", true], ["s-mac", false], ["s-orphan", false]]);
-  const delegations = JSON.parse((await call(storage, { op: "delegations", issues: ["i-wsl", "i-mac", "i-local"] }))!.body) as { delegations: Record<string, unknown> };
-  assert.deepEqual(Object.entries(delegations.delegations).map(([id, d]) => [id, d !== null]), [["i-wsl", true], ["i-mac", false], ["i-local", false]]);
+  const delegations = JSON.parse((await call(storage, { op: "delegations", issues: ["linear:i-wsl", "linear:i-mac", "linear:i-local"] }))!.body) as { delegations: Record<string, unknown> };
+  assert.deepEqual(Object.entries(delegations.delegations).map(([id, d]) => [id, d !== null]), [["linear:i-wsl", true], ["linear:i-mac", false], ["linear:i-local", false]]);
   assert.deepEqual(JSON.parse((await call(storage, { op: "read", sessions: ["s-mac"] }))!.body), { records: { "s-mac": null } });
 });
 
 test("a worker whose start the store dropped is still its host's, by the worktree index", async () => {
   const storage = await seeded();
-  const store = newStore("i-lost");
+  const store = newStore("linear:i-lost");
   await storage.put("machine:issue:i-lost", store);
-  await storage.put("intake:session:s-lost", "i-lost");
+  await storage.put("intake:session:s-lost", "linear:i-lost");
   const body = { op: "session", sessionId: "s-lost" };
   assert.equal((await call(storage, body))?.status, 200);
-  await storage.put(`worktree:${WORKTREES.wsl}x`, "i-lost");
+  await storage.put(`worktree:${WORKTREES.wsl}x`, "linear:i-lost");
   assert.equal(await call(storage, body), null);
   assert.equal((await hostScope(storage, "mac", body, 1))?.status, 200);
 });

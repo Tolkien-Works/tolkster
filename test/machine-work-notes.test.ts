@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toWire } from "../src/worker/route.ts";
-import { B, apply, deadline, given, ev, HOUR, ISSUE, MIN, NOW, P, result, S, T0 } from "./machine-fixture.ts";
+import { apply, B, C, deadline, ev, given, HOUR, ISSUE, MIN, NOW, P, result, S, T0 } from "./machine-fixture.ts";
 import { fresh, pr, readOf } from "./machine-work-fixture.ts";
 
 // A note's thread, whole: the reply is read, its request machine begins, and its decision
 // opens a turn in the thread whatever the issue or its worker is doing.
 function noteDecided(over: Parameters<typeof given>[0], read: object = {}, kind = "noteReply"): ReturnType<typeof apply> {
-  const sent = apply(given({ work: "reaped", ...over, queue: [{ kind: "readComment", machine: "work", params: { comment: B, at: fresh } }] }), result(`${ISSUE}.1`, "ok", { comment: { kind, newestOwnerAt: fresh, state: "open", root: S } }));
+  const sent = apply(given({ work: "reaped", ...over, queue: [{ kind: "readComment", machine: "work", params: { comment: C, at: fresh } }] }), result(`${ISSUE}.1`, "ok", { comment: { kind, newestOwnerAt: fresh, state: "open", root: S } }));
   return apply(sent.store, result(sent.store.queue.find((c) => c.kind === "readIssue")!.id, "ok", readOf(read)));
 }
 
@@ -32,10 +32,10 @@ test("work: the owner's comment on Tolkster's issue opens its thread's turn at r
     assert.equal(o.req, "claimed", name);
     assert.deepEqual(o.commands, ["startTurn"], name);
   }
-  const told = apply(given({ work: "running", queue: [{ kind: "readComment", machine: "work", params: { comment: B, at: fresh } }] }), result(`${ISSUE}.1`, "ok", { comment: { kind: "noteRoot", newestOwnerAt: fresh, state: "open", root: S } }));
+  const told = apply(given({ work: "running", queue: [{ kind: "readComment", machine: "work", params: { comment: C, at: fresh } }] }), result(`${ISSUE}.1`, "ok", { comment: { kind: "noteRoot", newestOwnerAt: fresh, state: "open", root: S } }));
   assert.equal(told.req, undefined);
   assert.deepEqual(told.commands, ["deliverMessage"]);
-  const held = apply(given({ work: "held", queue: [{ kind: "readComment", machine: "work", params: { comment: B, at: fresh } }] }), result(`${ISSUE}.1`, "ok", { comment: { kind: "noteRoot", newestOwnerAt: fresh, state: "open", root: S } }));
+  const held = apply(given({ work: "held", queue: [{ kind: "readComment", machine: "work", params: { comment: C, at: fresh } }] }), result(`${ISSUE}.1`, "ok", { comment: { kind: "noteRoot", newestOwnerAt: fresh, state: "open", root: S } }));
   assert.equal(held.req, undefined);
 });
 
@@ -88,12 +88,12 @@ test("work: a note's thread's turn keeps the terminal its startTurn returned, an
 });
 
 test("work: every owner comment is read, so a reply covered by commentTold still reaches its thread", () => {
-  const o = apply(given({ work: "running", facts: { commentTold: fresh } }), ev("ownerCommented", { comment: B, at: fresh }));
+  const o = apply(given({ work: "running", facts: { commentTold: fresh } }), ev("ownerCommented", { comment: C, at: fresh }));
   assert.deepEqual(o.commands, ["readComment"]);
 });
 
 test("work: an issue with no work machine gets one at reaped for a comment's read", () => {
-  const o = apply(given(), ev("ownerCommented", { comment: B, at: fresh }));
+  const o = apply(given(), ev("ownerCommented", { comment: C, at: fresh }));
   assert.equal(o.work, "reaped");
   assert.deepEqual(o.commands, ["readComment"]);
   assert.deepEqual(o.out, []);
@@ -101,7 +101,7 @@ test("work: an issue with no work machine gets one at reaped for a comment's rea
 
 test("work: a reply to a note a week old or more is not answered", () => {
   const stale = new Date(NOW - 8 * 24 * HOUR).toISOString();
-  const o = apply(given({ queue: [{ kind: "readComment", machine: "work", params: { comment: B, at: stale } }] }), result(`${ISSUE}.1`, "ok", { comment: { kind: "noteReply", newestOwnerAt: stale, state: "open", root: S } }));
+  const o = apply(given({ queue: [{ kind: "readComment", machine: "work", params: { comment: C, at: stale } }] }), result(`${ISSUE}.1`, "ok", { comment: { kind: "noteReply", newestOwnerAt: stale, state: "open", root: S } }));
   assert.equal(o.req, undefined);
 });
 
@@ -109,7 +109,7 @@ test("work: a later reply while its thread's turn runs is decided again when the
   const first = noteDecided({});
   const again = new Date(NOW - 60_000).toISOString();
   const store = structuredClone(first.store);
-  store.queue = [{ id: `${ISSUE}.9`, issue: ISSUE, kind: "readComment", machine: "work", version: 1, params: { comment: B, at: again }, class1: false, firstSentMs: NOW - MIN, sentMs: NOW - MIN, sends: 1, superseded: false }];
+  store.queue = [{ id: `${ISSUE}.9`, issue: ISSUE, kind: "readComment", machine: "work", version: 1, params: { comment: C, at: again }, class1: false, firstSentMs: NOW - MIN, sentMs: NOW - MIN, sends: 1, superseded: false }];
   const prompted = apply(store, result(`${ISSUE}.9`, "ok", { comment: { kind: "noteReply", newestOwnerAt: again, state: "open", root: S } }));
   assert.equal(prompted.req, "requested");
   assert.deepEqual(prompted.commands, ["readIssue"]);
@@ -119,13 +119,13 @@ test("work: a later reply while its thread's turn runs is decided again when the
 });
 
 test("work: a second failed read of a comment is not made again", () => {
-  const o = apply(given({ work: "running", queue: [{ kind: "readComment", machine: "work", params: { comment: B, at: fresh, again: true } }] }), result(`${ISSUE}.1`, "failed"));
+  const o = apply(given({ work: "running", queue: [{ kind: "readComment", machine: "work", params: { comment: C, at: fresh, again: true } }] }), result(`${ISSUE}.1`, "failed"));
   assert.deepEqual(o.commands, []);
 });
 
 test("work: a read of a comment waiting its turn survives a class 1 event that moves the work", () => {
   const store = given({ work: "running" });
-  const o = apply(store, ev("ownerCommented", { comment: B, at: fresh }));
+  const o = apply(store, ev("ownerCommented", { comment: C, at: fresh }));
   const queued = structuredClone(o.store);
   queued.queue.forEach((c) => (c.sentMs = null));
   const stopped = apply(queued, ev("delegateChanged", { by: null, at: new Date(NOW).toISOString() }));

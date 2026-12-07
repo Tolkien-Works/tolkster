@@ -1,3 +1,4 @@
+import { linearKey } from "../shared/issue-key.ts";
 import { IDENTIFIER, LINEAR_ID, TIME } from "../shared/linear.ts";
 import { ID } from "./state.ts";
 
@@ -71,14 +72,14 @@ export type Tolksters = { appUserId: string; withSessions: string[] };
 // The issue and its parent, for the Durable Object to say which had a Tolkster session.
 export function issueIds(payload: IssuePayload): string[] {
   const { id, parentId } = payload.data ?? {};
-  return [id, parentId].filter((i): i is string => typeof i === "string" && LINEAR_ID.test(i));
+  return [id, parentId].filter((i): i is string => typeof i === "string" && LINEAR_ID.test(i)).map(linearKey);
 }
 
 // The issue a create in a triage state names, for the triage machine's `triageAsked`,
 // whoever made it: `listen` decides whether it is triaged.
 export function triageAsked(payload: IssuePayload): string | null {
   const { id, state } = payload.data ?? {};
-  return payload.action === "create" && state?.type === "triage" && typeof id === "string" && LINEAR_ID.test(id) ? id : null;
+  return payload.action === "create" && state?.type === "triage" && typeof id === "string" && LINEAR_ID.test(id) ? linearKey(id) : null;
 }
 
 // The completion an Issue webhook asks a context for, if any: an update that completed the
@@ -99,8 +100,8 @@ export function contextAsked(payload: IssuePayload, tolksters: Tolksters | null)
     const { appUserId, withSessions } = tolksters;
     const delegated = delegateId === appUserId || ("delegateId" in changed && (changed as { delegateId?: unknown }).delegateId === appUserId);
     const subscribed = Array.isArray(subscriberIds) && subscriberIds.includes(appUserId);
-    const sessions = withSessions.includes(id) || (typeof parentId === "string" && withSessions.includes(parentId));
+    const sessions = withSessions.includes(linearKey(id)) || (typeof parentId === "string" && withSessions.includes(linearKey(parentId)));
     if (!delegated && !subscribed && !sessions) return null;
   }
-  return { issueId: id, at: updatedAt };
+  return { issueId: linearKey(id), at: updatedAt };
 }

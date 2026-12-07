@@ -10,13 +10,13 @@ import type { Command, DelegatedBy, Inbound, SessionKind, Store } from "../src/w
 import { NOW } from "./machine-fixture.ts";
 import { MemoryStorage } from "./storage.ts";
 
-const ROOT = "a0000000-0000-4000-8000-000000000000";
-const MID = "a1000000-0000-4000-8000-000000000000";
-const G1 = "a2000000-0000-4000-8000-000000000000";
-const G2 = "a3000000-0000-4000-8000-000000000000";
+const ROOT = "linear:a0000000-0000-4000-8000-000000000000";
+const MID = "linear:a1000000-0000-4000-8000-000000000000";
+const G1 = "linear:a2000000-0000-4000-8000-000000000000";
+const G2 = "linear:a3000000-0000-4000-8000-000000000000";
 // Added under the middle issue once it has chained, and a parent it moves to.
-const G3 = "a4000000-0000-4000-8000-000000000000";
-const OTHER = "a5000000-0000-4000-8000-000000000000";
+const G3 = "linear:a4000000-0000-4000-8000-000000000000";
+const OTHER = "linear:a5000000-0000-4000-8000-000000000000";
 const SESSION: Record<string, string> = { [ROOT]: "b0000000-0000-4000-8000-000000000000", [MID]: "b1000000-0000-4000-8000-000000000000", [G1]: "b2000000-0000-4000-8000-000000000000", [G2]: "b3000000-0000-4000-8000-000000000000" };
 
 // Linear as the stores read it: each issue's delegate and state, by the clock they changed at.
@@ -85,7 +85,7 @@ class World {
       const c = this.sent[this.answered];
       if (c.kind === "readIssue") await this.result(c, this.read(c.issue));
       else if (c.kind === "startWorker" || c.kind === "resumeWorker") {
-        await this.result(c, { worktree: { id: `repo::C:/w/${c.issue}`, branch: c.issue }, madeWorktree: c.kind === "startWorker", launched: true });
+        await this.result(c, { worktree: { id: `repo::C:/w/${c.issue.slice("linear:".length)}`, branch: c.issue.slice("linear:".length) }, madeWorktree: c.kind === "startWorker", launched: true });
         await this.send({ kind: "agentWorking", issue: c.issue });
       } else await this.result(c, {});
     }

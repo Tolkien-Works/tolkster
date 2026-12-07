@@ -145,7 +145,7 @@ fn the_contract_fixture_has_each_report_as_this_writes_it() {
     assert_eq!(without_op(merge_asked("0a1b-2c", "s-1", 7).unwrap()), reports[21]);
     assert_eq!(merge_asked("0a1b-2c", "s-1", 0), None);
     let start = parse_command(c["commands"].as_array().unwrap().iter().find(|c| c["kind"] == "startTriage").unwrap()).unwrap().unwrap();
-    assert_eq!(line(result_line(&start, &Finished::ok(json!({ "session": { "id": "s-3", "terminal": "term_2", "issues": ["TW-1", "TW-2"] }, "waiting": ["0a1b2c3d-0000-4000-8000-000000000002"] })))), reports[14]);
+    assert_eq!(line(result_line(&start, &Finished::ok(json!({ "session": { "id": "s-3", "terminal": "term_2", "issues": ["TW-1", "TW-2"] }, "waiting": ["linear:0a1b2c3d-0000-4000-8000-000000000002"] })))), reports[14]);
     assert_eq!(without_op(agent_state(Observed::AgentIdle, &"r1::D:/wt/tw-1".into(), "2026-09-26T01:05:00.000Z", 2000).unwrap()), reports[12]);
     assert_eq!(without_op(agent_state(Observed::AgentBackground, &"r1::D:/wt/tw-1".into(), "2026-09-26T01:05:00.000Z", 2000).unwrap()), reports[20]);
     // Only Orca's listing says a worktree is gone, and a time of the wrong shape is never sent.
@@ -195,7 +195,7 @@ fn the_contract_fixture_has_each_report_as_this_writes_it() {
 fn only_a_command_parses_as_one_and_its_args_must_be_plain() {
     assert!(parse_command(&json!({ "id": "start:s-1", "type": "start", "sessionId": "s-1", "at": "2026-09-26T01:00:00.000Z" })).is_none());
     assert!(parse_command(&json!("pong")).is_none());
-    let command = |kind: &str, args: Value| json!({ "type": "command", "id": "c-1", "kind": kind, "issueId": "0a1b-2c", "identifier": "TW-1", "version": 1, "args": args });
+    let command = |kind: &str, args: Value| json!({ "type": "command", "id": "c-1", "kind": kind, "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 1, "args": args });
     assert!(parse_command(&command("postAway", json!({}))).unwrap().is_err());
     let order = |kind: &str, args: Value| parse_command(&command(kind, args)).unwrap().unwrap().order;
     assert!(order("deliverMessage", json!({ "worktreeId": "no-separator", "sessionId": "s-1" })).is_err());
@@ -224,8 +224,15 @@ fn only_a_command_parses_as_one_and_its_args_must_be_plain() {
     assert_eq!(order("stopTurn", json!({ "sessionId": "c-root", "thread": true })), Ok(Order::StopTurn { session_id: "c-root".into(), thread: true, idle: false }));
     // A read sent once more, after one failed, is the same read.
     assert_eq!(order("readComment", json!({ "commentId": "cm-1", "again": true })), Ok(Order::ReadComment { comment_id: "cm-1".into() }));
-    let unplain = json!({ "type": "command", "id": "c 1", "kind": "readIssue", "issueId": "0a1b-2c", "identifier": "TW-1", "version": 1 });
+    let unplain = json!({ "type": "command", "id": "c 1", "kind": "readIssue", "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 1 });
     assert!(parse_command(&unplain).unwrap().is_err());
+    // An issue's key names its tracker: a bare ID is refused, and a story's command reads, fails
+    // without reaching Linear, and its result names the story back.
+    assert!(parse_command(&json!({ "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "0a1b-2c", "identifier": "TW-1", "version": 1 })).unwrap().is_err());
+    let story = parse_command(&json!({ "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "shortcut:42", "identifier": "sc-42", "version": 1 })).unwrap().unwrap();
+    assert!(story.order.is_err());
+    assert_eq!(serde_json::from_str::<Value>(&result_line(&story, &Finished::ok(json!({})))).unwrap()["issueId"], "shortcut:42");
+    assert!(order("takeBackChain", json!({ "children": ["shortcut:42"] })).is_err());
     assert!(worker_read("s-1", "a-1", "yesterday", Reader::Worker).is_none());
     assert!(turn_idle("s-1", "term_1", "yesterday").is_none() && turn_idle("s-1", "-x", "2026-09-26T01:03:00.000Z").is_none());
 }
@@ -233,10 +240,10 @@ fn only_a_command_parses_as_one_and_its_args_must_be_plain() {
 #[test]
 fn what_a_queued_request_waits_for_reads_from_a_commands_args_and_never_fails_it() {
     let at = "2026-10-02T01:00:00.000Z";
-    let queued = |args: Value| parse_command(&json!({ "type": "command", "id": "c-q", "kind": "readIssue", "issueId": "0a1b-2c", "identifier": "TW-1", "version": 1, "args": args })).unwrap().unwrap();
+    let queued = |args: Value| parse_command(&json!({ "type": "command", "id": "c-q", "kind": "readIssue", "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 1, "args": args })).unwrap().unwrap();
     assert_eq!(queued(json!({})).queued, None);
     assert_eq!(queued(json!({ "queued": { "waiting": "slot", "at": at } })).queued, Some(Queued { waiting: Waiting::Slot, blockers: vec![], at: at.into() }));
-    let blocked = queued(json!({ "queued": { "waiting": "blockers", "at": at, "blockers": ["b-1", "b-2"] } }));
+    let blocked = queued(json!({ "queued": { "waiting": "blockers", "at": at, "blockers": ["linear:b-1", "linear:b-2"] } }));
     assert_eq!(blocked.queued, Some(Queued { waiting: Waiting::Blockers, blockers: vec!["b-1".into(), "b-2".into()], at: at.into() }));
     assert!(blocked.order.is_ok());
     // One that doesn't read is left out, and the command goes on.
@@ -248,7 +255,7 @@ fn what_a_queued_request_waits_for_reads_from_a_commands_args_and_never_fails_it
 
 #[test]
 fn a_resume_says_why_and_an_older_worker_s_command_is_a_message() {
-    let with = |args: Value| parse_command(&json!({ "type": "command", "id": "c-r", "kind": "resumeWorker", "issueId": "0a1b-2c", "identifier": "TW-1", "version": 6, "urgent": false, "args": args })).unwrap().unwrap().order;
+    let with = |args: Value| parse_command(&json!({ "type": "command", "id": "c-r", "kind": "resumeWorker", "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 6, "urgent": false, "args": args })).unwrap().unwrap().order;
     let resume = |why| Ok(Order::ResumeWorker { session_id: "s-1".into(), why });
     assert_eq!(with(json!({ "sessionId": "s-1", "childrenEnd": false, "childrenAdded": true })), resume(Resume::ChildrenAdded));
     assert_eq!(with(json!({ "sessionId": "s-1", "childrenEnd": true, "childrenAdded": false })), resume(Resume::ChildrenEnd));

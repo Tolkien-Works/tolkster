@@ -196,7 +196,7 @@ fn a_result_goes_out_as_its_job_ends_not_on_the_next_read() {
     // ended early is named by the `End` asserted below, not by a panic here.
     let server = std::thread::spawn(move || -> tungstenite::Result<Instant> {
         let mut socket = tungstenite::accept(listener.accept().unwrap().0).unwrap();
-        let command = serde_json::json!({ "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "i1", "identifier": "TW-1", "version": 1, "urgent": false, "args": {} });
+        let command = serde_json::json!({ "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "linear:i1", "identifier": "TW-1", "version": 1, "urgent": false, "args": {} });
         socket.send(Message::text(command.to_string()))?;
         loop {
             if let Message::Text(text) = socket.read()?

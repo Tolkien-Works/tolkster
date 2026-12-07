@@ -9,11 +9,11 @@ import { parseEvent } from "../src/worker/machine/validate.ts";
 import { Invalid } from "../src/worker/check.ts";
 import type { Storage } from "../src/worker/storage.ts";
 import contract from "./contract.json" with { type: "json" };
-import { apply, B, B2, ev, given, HOUR, ISSUE, MIN, NOW, read, readIssue, result, S, S2, SHA, T0, T1, T2 } from "./machine-fixture.ts";
+import { apply, B, B2, C, C2, ev, given, HOUR, ISSUE, MIN, NOW, read, readIssue, result, S, S2, SHA, T0, T1, T2 } from "./machine-fixture.ts";
 import { chainSessions } from "../src/worker/rebuild.ts";
 import { MemoryStorage } from "./storage.ts";
 
-const ISSUE2 = "12345678-1234-4234-8234-123456789abc";
+const ISSUE2 = "linear:12345678-1234-4234-8234-123456789abc";
 const SESSION2 = "87654321-4321-4321-8321-cba987654321";
 
 test("the machines' names are the contract's", () => {
@@ -165,11 +165,11 @@ test("a mention's session lands, then its away mark, before its comment's read c
   sent.length = 0;
   // The Worker starts the session's ingest first, then posts the away message and marks it
   // once the event is in; the Comment webhook's event and its read follow in their own time.
-  const mention: Event = { kind: "sessionStarted", id: "start-mention", issue: ISSUE, session: S2, sessionKind: "mention", byOwner: true, comment: B, at: T1 };
+  const mention: Event = { kind: "sessionStarted", id: "start-mention", issue: ISSUE, session: S2, sessionKind: "mention", byOwner: true, comment: C, at: T1 };
   await deliver(storage, mention, NOW, sender);
   await acknowledgedAway(storage, ISSUE, S2, T1, NOW, sender);
   assert.ok((await loadStore(storage, ISSUE)).facts.notices.includes(`away:${S2}:${T1}`));
-  await deliver(storage, { kind: "ownerCommented", id: "comment-1", issue: ISSUE, comment: B, at: T1 }, NOW, sender);
+  await deliver(storage, { kind: "ownerCommented", id: "comment-1", issue: ISSUE, comment: C, at: T1 }, NOW, sender);
   // Events wait while an issue read is out, and a command waits for the one before it: the
   // session's request is told to the worker, then the comment's read goes out.
   await deliver(storage, readOk(ISSUE, S2, sent.find((c) => c.kind === "readIssue")!.id), NOW, sender);
@@ -179,7 +179,7 @@ test("a mention's session lands, then its away mark, before its comment's read c
   sent.length = 0;
   await deliver(storage, result(reading.id, "ok", { comment: { kind: "plain", newestOwnerAt: T1, state: "open" } }), NOW, sender);
   assert.ok(!sent.some((c) => c.kind === "deliverMessage"));
-  assert.equal((await loadStore(storage, ISSUE)).facts.sessions[S2].comment, B);
+  assert.equal((await loadStore(storage, ISSUE)).facts.sessions[S2].comment, C);
 });
 
 test("a worker launched on its brief and never seen working is closed and stalls, never counted paused", async () => {
@@ -970,18 +970,18 @@ test("a comment's line that landed covers the owner's comments up to the time it
   const s = given({ work: "running", queue: [{ kind: "deliverMessage", machine: "work", params: { comment: true, through: T1 } }] });
   assert.equal(apply(s, result(`${ISSUE}.1`, "ok")).store.facts.commentTold, T1);
   assert.equal(apply(s, result(`${ISSUE}.1`, "held")).store.facts.commentTold, null);
-  assert.deepEqual(parseEvent({ kind: "ownerCommented", id: "d1", issue: ISSUE, comment: B, at: T1 }), { kind: "ownerCommented", id: "d1", issue: ISSUE, comment: B, at: T1 });
+  assert.deepEqual(parseEvent({ kind: "ownerCommented", id: "d1", issue: ISSUE, comment: C, at: T1 }), { kind: "ownerCommented", id: "d1", issue: ISSUE, comment: C, at: T1 });
 });
 
 test("a mention whose session arrives after its comment's read is told only as the session's request", () => {
-  const reading = given({ work: "running", queue: [{ kind: "readComment", machine: "work", params: { comment: B, at: T1 } }] });
+  const reading = given({ work: "running", queue: [{ kind: "readComment", machine: "work", params: { comment: C, at: T1 } }] });
   const plain = result(`${ISSUE}.1`, "ok", { comment: { kind: "plain", newestOwnerAt: T1, state: "open" } });
   assert.deepEqual(apply(reading, plain).commands, ["deliverMessage"]);
   // Linear made the session after `listen` read the comment, and its event lands before the
   // read's result: the session's comment is kept at once, though its transition waits.
-  const mention = ev("sessionStarted", { session: S2, sessionKind: "mention", byOwner: true, comment: B, at: T1 });
+  const mention = ev("sessionStarted", { session: S2, sessionKind: "mention", byOwner: true, comment: C, at: T1 });
   const landed = apply(reading, mention);
-  assert.equal(landed.store.facts.sessions[S2].comment, B);
+  assert.equal(landed.store.facts.sessions[S2].comment, C);
   const read = apply(landed.store, plain);
   assert.ok(!read.commands.includes("deliverMessage"));
   assert.ok(read.commands.includes("readIssue"));
@@ -989,15 +989,15 @@ test("a mention whose session arrives after its comment's read is told only as t
   const told = apply(given({ work: "running", facts: { commentTold: T1 } }), mention);
   assert.ok(!told.commands.includes("deliverMessage"));
   assert.equal(told.store.facts.commentTold, T1);
-  assert.equal(told.store.facts.sessions[S2].comment, B);
+  assert.equal(told.store.facts.sessions[S2].comment, C);
   // A mention in a reply to a note of Tolkster's opens no turn in the note's thread too.
   const fresh = new Date(NOW - MIN).toISOString();
-  const replying = given({ work: "running", queue: [{ kind: "readComment", machine: "work", params: { comment: B, at: fresh } }] });
-  const noteReply = result(`${ISSUE}.1`, "ok", { comment: { kind: "noteReply", newestOwnerAt: fresh, state: "open", root: B2 } });
-  assert.notEqual(apply(replying, noteReply).store.sessions[B2], undefined);
-  assert.equal(apply(apply(replying, mention).store, noteReply).store.sessions[B2], undefined);
+  const replying = given({ work: "running", queue: [{ kind: "readComment", machine: "work", params: { comment: C, at: fresh } }] });
+  const noteReply = result(`${ISSUE}.1`, "ok", { comment: { kind: "noteReply", newestOwnerAt: fresh, state: "open", root: C2 } });
+  assert.notEqual(apply(replying, noteReply).store.sessions[C2], undefined);
+  assert.equal(apply(apply(replying, mention).store, noteReply).store.sessions[C2], undefined);
   // Only an ID, and only a comment's.
-  assert.deepEqual(parseEvent({ kind: "sessionStarted", id: "d1", issue: ISSUE, session: S2, sessionKind: "mention", byOwner: true, comment: B, at: T1 }).kind, "sessionStarted");
+  assert.deepEqual(parseEvent({ kind: "sessionStarted", id: "d1", issue: ISSUE, session: S2, sessionKind: "mention", byOwner: true, comment: C, at: T1 }).kind, "sessionStarted");
   assert.throws(() => parseEvent({ kind: "sessionStarted", id: "d1", issue: ISSUE, session: S2, sessionKind: "mention", byOwner: true, comment: "text", at: T1 }), Invalid);
 });
 

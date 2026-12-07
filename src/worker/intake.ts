@@ -1,7 +1,7 @@
 import type { ConversationComment, Ingress, RepoPushed } from "./events.ts";
 import { BRANCH as BRANCH_NAME, REPO } from "./github.ts";
 import { describe, info, warn } from "./log.ts";
-import { LINEAR_ID } from "../shared/linear.ts";
+import { ISSUE_KEY } from "../shared/issue-key.ts";
 import { pruneDue, type Storage } from "./storage.ts";
 
 // The Durable Object's intake (docs/state-machine.md, "Events"): each event from events.ts
@@ -120,7 +120,7 @@ export async function recordBranch(storage: Storage, issueId: string, repo: stri
 
 // `recordBranch`'s writes, for the caller's own put. It reads storage only, as `Also` does.
 export async function branchWrites(storage: Storage, issueId: string, repo: string, branch: string, nowMs: number): Promise<Record<string, unknown>> {
-  if (!LINEAR_ID.test(issueId) || !REPO.test(repo) || !BRANCH_NAME.test(branch)) throw new Error("invalid branch record");
+  if (!ISSUE_KEY.test(issueId) || !REPO.test(repo) || !BRANCH_NAME.test(branch)) throw new Error("invalid branch record");
   repo = repo.toLowerCase();
   const key = branchKey(repo, branch);
   const held = await storage.get<string | null>(key);

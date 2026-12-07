@@ -56,7 +56,7 @@ fn began<T>(scheduler: &mut Scheduler, rx: &mpsc::Receiver<T>) -> T {
 
 // A command of the Durable Object's on `issue`, named `id`, in the issue's lane.
 fn on_issue(id: &str, issue: &str) -> Job {
-    Job::Command(Command { id: id.into(), kind: crate::machine::Kind::ReadIssue, issue_id: "i1".into(), identifier: issue.into(), version: 1, urgent: false, order: Ok(crate::machine::Order::ReadIssue), queued: None })
+    Job::Command(Command { id: id.into(), kind: crate::machine::Kind::ReadIssue, issue: "linear:i1".into(), issue_id: "i1".into(), identifier: issue.into(), version: 1, urgent: false, order: Ok(crate::machine::Order::ReadIssue), queued: None })
 }
 
 // Acts by waiting for `gates`' release of the job named, and reports each start and end.
@@ -90,7 +90,7 @@ fn next(rx: &mpsc::Receiver<String>) -> String {
 
 fn command(id: &str, identifier: &str, urgent: bool) -> Command {
     let kind = if urgent { "stopWorker" } else { "readIssue" };
-    let line = serde_json::json!({ "type": "command", "id": id, "kind": kind, "issueId": "i1", "identifier": identifier, "version": 1, "urgent": urgent, "args": { "sessionId": "s-1" } });
+    let line = serde_json::json!({ "type": "command", "id": id, "kind": kind, "issueId": "linear:i1", "identifier": identifier, "version": 1, "urgent": urgent, "args": { "sessionId": "s-1" } });
     crate::machine::parse_command(&line).unwrap().unwrap()
 }
 

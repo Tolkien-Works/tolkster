@@ -14,7 +14,7 @@ use crate::config::{self, Files, WorkerUrl};
 use crate::error::{Context, Error};
 use crate::config::ladder::Launch;
 use crate::http::{post_json, retried};
-use crate::plain::{Id, Time, WorktreeId};
+use crate::plain::{Id, TrackedId, Time, WorktreeId};
 use crate::trace::{self, Call, Undone, Work};
 
 // Tolkster's record of a session: each PR's feedback a round has read, and its
@@ -100,8 +100,8 @@ pub enum RungFrom {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Delegation {
-    pub issue_id: String,
-    pub parent_issue_id: String,
+    pub issue_id: TrackedId,
+    pub parent_issue_id: TrackedId,
     pub session_id: String,
     pub at: String,
 }
@@ -114,11 +114,12 @@ pub struct CheckoutRecord {
     pub at: String,
 }
 
-// Tolkster's one context comment on an issue, by both Linear IDs (src/worker/state.ts).
+// Tolkster's one context comment on an issue, by its key and the comment's Linear ID
+// (src/worker/state.ts).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextComment {
-    pub issue_id: String,
+    pub issue_id: TrackedId,
     pub comment_id: String,
     pub at: String,
 }
@@ -381,7 +382,8 @@ fn chain_taken(data: &Value, children: &[String]) -> Result<Vec<String>, Error> 
         return Err(Error::Failed("the chain wasn't answered: the parent's store refused it or a sub-issue hasn't answered yet, so nothing was delegated".into()));
     }
     let taken = data.get("taken").and_then(Value::as_array).ok_or_else(|| Error::Failed("Tolkster's state didn't say which sub-issues took the chain".into()))?;
-    Ok(children.iter().filter(|child| taken.iter().any(|t| t.as_str() == Some(child.as_str()))).cloned().collect())
+    let taken: Vec<Id> = taken.iter().filter_map(|t| TrackedId::parse(t.as_str()?)?.linear_id()).collect();
+    Ok(children.iter().filter(|child| taken.iter().any(|t| t == child.as_str())).cloned().collect())
 }
 
 fn triaging_body(session: &str, identifier: &str) -> Value {
@@ -427,13 +429,15 @@ impl Records for State<'_> {
     fn delegations(&self, issues: &[Id]) -> Result<HashMap<String, Delegation>, Error> {
         let mut found = HashMap::new();
         for chunk in issues.chunks(READ_CHUNK) {
-            let data = self.call(json!({ "op": "delegations", "issues": chunk }))?;
+            let keys: Vec<TrackedId> = chunk.iter().map(TrackedId::linear).collect();
+            let data = self.call(json!({ "op": "delegations", "issues": keys }))?;
             let Some(delegations) = data.get("delegations").and_then(Value::as_object) else {
                 return Err(Error::Failed("Tolkster's state had no delegations".into()));
             };
-            for (id, value) in delegations {
+            for (key, value) in delegations {
+                let Some(id) = TrackedId::parse(key).and_then(|key| key.linear_id()) else { continue };
                 if !value.is_null() {
-                    found.insert(id.clone(), serde_json::from_value(value.clone()).context(format!("Tolkster's state's delegation of {id}"))?);
+                    found.insert(id.to_string(), serde_json::from_value(value.clone()).context(format!("Tolkster's state's delegation of {id}"))?);
                 }
             }
         }
@@ -458,7 +462,8 @@ impl Records for State<'_> {
         self.call(json!({ "op": "forgetWorker", "worktreeId": worktree_id })).map(|_| ())
     }
     fn context_comment(&self, issue_id: &str) -> Result<Option<ContextComment>, Error> {
-        let data = self.call(json!({ "op": "contextComment", "issueId": issue_id }))?;
+        let issue = Id::parse(issue_id).ok_or_else(|| Error::Failed("the issue's ID isn't plain".into()))?;
+        let data = self.call(json!({ "op": "contextComment", "issueId": TrackedId::linear(&issue) }))?;
         serde_json::from_value(data.get("comment").cloned().ok_or_else(|| Error::Failed("Tolkster's state didn't say whether the issue has a context comment".into()))?).context("Tolkster's state's context comment")
     }
     fn set_context_comment(&self, comment: &ContextComment) -> Result<(), Error> {

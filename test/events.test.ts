@@ -34,7 +34,7 @@ function session(action: "created" | "prompted", extra: object = {}): AgentSessi
 
 test("the owner's start, prompt and stop become session events with their clocks", () => {
   const started = session("created");
-  assert.deepEqual(fromSession(started, decide(started, OWNER)!, DELIVERY), { deliveryId: DELIVERY, kind: "sessionStarted", sessionId: SESSION, issueId: ISSUE, trust: "owner", sessionKind: "delegation", commentId: null, at: AT });
+  assert.deepEqual(fromSession(started, decide(started, OWNER)!, DELIVERY), { deliveryId: DELIVERY, kind: "sessionStarted", sessionId: SESSION, issueId: `linear:${ISSUE}`, trust: "owner", sessionKind: "delegation", commentId: null, at: AT });
   const later = "2026-10-01T10:05:00.000Z";
   const prompt = session("prompted", { agentActivity: { id: "a1", userId: OWNER, createdAt: later } });
   assert.equal(fromSession(prompt, decide(prompt, OWNER)!, DELIVERY)?.kind, "ownerPrompted");
@@ -76,7 +76,7 @@ function issueUpdate(changed: object, data: object = {}, actor: string | null = 
 
 test("a delegation to Tolkster counts by the owner or Tolkster's chain, and one taken away by anyone", () => {
   const [byOwner] = pinned(fromIssue(issueUpdate({ delegateId: null }), DELIVERY, OWNER, APP));
-  assert.deepEqual(byOwner, { deliveryId: DELIVERY, issueId: ISSUE, at: AT, issue: { state: "started", priority: 2, parentId: null }, kind: "delegateChanged", delegated: true, by: "owner" });
+  assert.deepEqual(byOwner, { deliveryId: DELIVERY, issueId: `linear:${ISSUE}`, at: AT, issue: { state: "started", priority: 2, parentId: null }, kind: "delegateChanged", delegated: true, by: "owner" });
   const [byChain] = fromIssue(issueUpdate({ delegateId: null }, {}, APP), DELIVERY, OWNER, APP);
   assert.equal(byChain?.kind === "delegateChanged" && byChain.by, "chain");
   assert.deepEqual(fromIssue(issueUpdate({ delegateId: null }, {}, "someone"), DELIVERY, OWNER, APP), []);
@@ -96,14 +96,14 @@ test("a change of state is an event, beside a delegate change in the same update
 });
 
 test("a change of priority is an event of its own, with the priority it now has", () => {
-  assert.deepEqual(pinned(fromIssue(issueUpdate({ priority: 3 }, { priority: 1 }), DELIVERY, OWNER, APP)), [{ deliveryId: DELIVERY, issueId: ISSUE, at: AT, issue: { state: "started", priority: 1, parentId: null }, kind: "priorityChanged" }]);
+  assert.deepEqual(pinned(fromIssue(issueUpdate({ priority: 3 }, { priority: 1 }), DELIVERY, OWNER, APP)), [{ deliveryId: DELIVERY, issueId: `linear:${ISSUE}`, at: AT, issue: { state: "started", priority: 1, parentId: null }, kind: "priorityChanged" }]);
   assert.deepEqual(fromIssue(issueUpdate({ priority: 3 }, { priority: "high" }), DELIVERY, OWNER, APP), []);
   assert.deepEqual(fromIssue(issueUpdate({ priority: 3 }, { priority: 5 }), DELIVERY, OWNER, APP), []);
 });
 
 test("an issue created delegated to Tolkster is a delegation, by the owner or Tolkster's chain", () => {
   const created = (actor: string | null, data: object = {}) => fromIssue({ ...issueUpdate({}, data, actor), action: "create", updatedFrom: undefined }, DELIVERY, OWNER, APP);
-  assert.deepEqual(pinned(created(OWNER)), [{ deliveryId: DELIVERY, issueId: ISSUE, at: AT, issue: { state: "started", priority: 2, parentId: null }, kind: "delegateChanged", delegated: true, by: "owner" }]);
+  assert.deepEqual(pinned(created(OWNER)), [{ deliveryId: DELIVERY, issueId: `linear:${ISSUE}`, at: AT, issue: { state: "started", priority: 2, parentId: null }, kind: "delegateChanged", delegated: true, by: "owner" }]);
   assert.deepEqual(created(APP).map((e) => e.kind === "delegateChanged" && e.by), ["chain"]);
   assert.deepEqual(created("someone"), []);
   assert.deepEqual(created(OWNER, { delegateId: "someone" }), []);
@@ -113,14 +113,14 @@ test("an issue created delegated to Tolkster is a delegation, by the owner or To
 test("a sub-issue created or moved under a parent is a change of state, naming the parent it left", () => {
   const PARENT = "0a1b2c3d-0000-4000-8000-000000000002";
   const OLD = "0a1b2c3d-0000-4000-8000-000000000003";
-  const issue = { state: "started", priority: 2, parentId: PARENT };
+  const issue = { state: "started", priority: 2, parentId: `linear:${PARENT}` };
   const created = pinned(fromIssue({ ...issueUpdate({}, { parentId: PARENT, delegateId: null }), action: "create", updatedFrom: undefined }, DELIVERY, OWNER, APP));
-  assert.deepEqual(created, [{ deliveryId: DELIVERY, issueId: ISSUE, at: AT, issue, kind: "issueStateChanged", from: null }]);
-  assert.deepEqual(fromIssue(issueUpdate({ parentId: OLD }, { parentId: PARENT }), DELIVERY, OWNER, APP), [{ deliveryId: DELIVERY, issueId: ISSUE, at: AT, issue, kind: "issueStateChanged", from: OLD }]);
+  assert.deepEqual(created, [{ deliveryId: DELIVERY, issueId: `linear:${ISSUE}`, at: AT, issue, kind: "issueStateChanged", from: null }]);
+  assert.deepEqual(fromIssue(issueUpdate({ parentId: OLD }, { parentId: PARENT }), DELIVERY, OWNER, APP), [{ deliveryId: DELIVERY, issueId: `linear:${ISSUE}`, at: AT, issue, kind: "issueStateChanged", from: `linear:${OLD}` }]);
   assert.deepEqual(fromIssue(issueUpdate({ parentId: null }, { parentId: PARENT }), DELIVERY, OWNER, APP).map((e) => e.kind === "issueStateChanged" && e.from), [null]);
   // Moved off, it names the parent it left, and none now.
   const away = fromIssue(issueUpdate({ parentId: OLD }, { parentId: null }), DELIVERY, OWNER, APP);
-  assert.deepEqual(away.map((e) => e.kind === "issueStateChanged" && [e.issue.parentId, e.from]), [[null, OLD]]);
+  assert.deepEqual(away.map((e) => e.kind === "issueStateChanged" && [e.issue.parentId, e.from]), [[null, `linear:${OLD}`]]);
   // A create with no parent, not delegated to Tolkster, is nothing.
   assert.deepEqual(fromIssue({ ...issueUpdate({}, { delegateId: null }), action: "create", updatedFrom: undefined }, DELIVERY, OWNER, APP), []);
 });
@@ -207,7 +207,7 @@ test("a repo is kept in lower case, as GitHub matches it", () => {
 
 test("the owner's own comment on an issue is an event, and anyone else's, or an integration's, isn't", () => {
   const comment = (data: object) => fromLinearComment({ action: "create", data: { id: "c1", issueId: ISSUE, userId: OWNER, createdAt: AT, ...data } }, DELIVERY, OWNER);
-  assert.deepEqual(pinned([comment({})!]), [{ deliveryId: DELIVERY, kind: "ownerCommented", issueId: ISSUE, commentId: "c1", at: AT }]);
+  assert.deepEqual(pinned([comment({})!]), [{ deliveryId: DELIVERY, kind: "ownerCommented", issueId: `linear:${ISSUE}`, commentId: "c1", at: AT }]);
   assert.equal(comment({ userId: "someone" }), null);
   assert.equal(comment({ botActor: { id: "bot" } }), null);
   assert.equal(fromLinearComment({ action: "create", data: { id: "c1", issueId: ISSUE, userId: OWNER, createdAt: AT } }, "", OWNER), null);

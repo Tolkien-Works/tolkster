@@ -9,7 +9,7 @@
   "src/worker/machine/requests.ts": 85,
   "src/worker/machine/rounds.ts": 37,
   "src/worker/machine/step.ts": 53,
-  "src/worker/machine/store.ts": 92,
+  "src/worker/machine/store.ts": 93,
   "src/worker/machine/triage.ts": 11,
   "src/worker/machine/types.ts": 0,
   "src/worker/machine/validate.ts": 36,

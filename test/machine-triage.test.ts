@@ -25,8 +25,8 @@ import contract from "./contract.json" with { type: "json" };
 import { MIN, NOW, rowsOf } from "./machine-fixture.ts";
 import { MemoryStorage } from "./storage.ts";
 
-const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const A = "linear:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const B = "linear:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const SESSION = { id: "0123456789abcdef", terminal: "term_1", issues: ["TW-1", "TW-2"] };
 
 type Given = { state?: TriageState; command?: "startTriage" | "observeTriage"; asked?: string[]; sent?: string[]; session?: boolean; failures?: number; deadline?: boolean; ended?: string; since?: number; lost?: string; away?: true; sends?: number };
@@ -197,7 +197,7 @@ test("only the running session holds the issues it was given", () => {
 
 test("the triage machine's events from outside are rebuilt from their checked fields, or refused", () => {
   assert.deepEqual(parseTriageEvent({ id: "d-1", kind: "triageAsked", issue: A, extra: "x" }), { id: "d-1", kind: "triageAsked", issue: A });
-  assert.deepEqual(parseTriageEvent({ id: "result:triage.1", kind: "commandResult", command: "triage.1", result: "ok", data: contract.reports.find((r) => r.id === "triage.1")!.detail }), { id: "result:triage.1", kind: "commandResult", command: "triage.1", result: "ok", data: { session: { id: "s-3", terminal: "term_2", issues: ["TW-1", "TW-2"] }, waiting: ["0a1b2c3d-0000-4000-8000-000000000002"] } });
+  assert.deepEqual(parseTriageEvent({ id: "result:triage.1", kind: "commandResult", command: "triage.1", result: "ok", data: contract.reports.find((r) => r.id === "triage.1")!.detail }), { id: "result:triage.1", kind: "commandResult", command: "triage.1", result: "ok", data: { session: { id: "s-3", terminal: "term_2", issues: ["TW-1", "TW-2"] }, waiting: ["linear:0a1b2c3d-0000-4000-8000-000000000002"] } });
   for (const bad of [
     { id: "d-1", kind: "triageAsked", issue: "TW-1" },
     { id: "d-1", kind: "triageEnded", terminal: "term 1" },
@@ -211,7 +211,7 @@ test("the triage machine's events from outside are rebuilt from their checked fi
 });
 
 test("its commands go on the wire as the contract's", () => {
-  const start = stepTriage(given({ asked: [] }), asked("0a1b-2c"), NOW).send[0];
+  const start = stepTriage(given({ asked: [] }), asked("linear:0a1b-2c"), NOW).send[0];
   assert.deepEqual(triageWire({ ...start, id: "triage.1", version: 1 }), contract.commands.find((c) => c.kind === "startTriage"));
   const observe: Command = { ...start, id: "triage.2", kind: "observeTriage", version: 2, params: { session: "s-3", terminal: "term_2" } };
   assert.deepEqual(triageWire(observe), contract.commands.find((c) => c.kind === "observeTriage"));

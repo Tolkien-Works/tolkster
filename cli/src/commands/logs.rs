@@ -15,7 +15,7 @@ use crate::config::files;
 use crate::error::Error;
 use crate::sessions::lookup::issue_ref;
 use crate::linear::with_token;
-use crate::plain::{Id, IssueKey};
+use crate::plain::{Id, IssueKey, TrackedId};
 use crate::time::{instant, iso, now_ms};
 
 pub const OPTIONS: &[(&str, Kind)] = &[("session", Kind::String), ("issue", Kind::String), ("since", Kind::String), ("until", Kind::String)];
@@ -29,7 +29,7 @@ const SESSIONS: usize = 50;
 pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let parsed = parse(argv, OPTIONS, false)?;
     let session = parsed.non_empty("session").map(Id::check).transpose()?;
-    let issue = parsed.non_empty("issue").map(IssueKey::check).transpose()?.map(|key| key.upper());
+    let issue = parsed.non_empty("issue").map(IssueKey::check).transpose()?.map(|key| key.canonical());
     if session.is_none() && issue.is_none() {
         return Err(Error::Usage("logs takes --session <id>, --issue <TW-123> or both".into()));
     }
@@ -48,9 +48,12 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     if let Some(session) = &session {
         asked.push(Filter { key: "sessionId", value: session.as_str() });
     }
-    if let (Some(key), Some(id)) = (&issue, &issue_id) {
+    // The Worker's ingress lines carry the Linear ID, the Durable Object's the issue's key.
+    let tracked = issue_id.as_ref().map(TrackedId::linear);
+    if let (Some(key), Some(id), Some(tracked)) = (&issue, &issue_id, &tracked) {
         asked.push(Filter { key: "issue", value: key.as_str() });
         asked.push(Filter { key: "issueId", value: id.as_str() });
+        asked.push(Filter { key: "issueId", value: tracked.as_str() });
     }
     let mut found = events(agent, &account, &token, &query(&asked, from, to))?;
     let mut more = found.len() >= LIMIT;
@@ -66,7 +69,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     print_exit(&json!({ "lines": lines(found), "more": more }), 0)
 }
 
-// The issue's Linear ID, which the Durable Object's lines carry.
+// The issue's Linear ID.
 fn issue_uuid(agent: &Agent, key: &IssueKey) -> Result<Id, Error> {
     Id::check(&with_token(agent, |token| issue_ref(agent, token, key.as_str()))?.id)
 }
