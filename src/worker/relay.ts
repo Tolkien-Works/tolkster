@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { describe, error, info, warn } from "./log.ts";
+import { linearKey } from "../shared/issue-key.ts";
 import { createActivity, type Delegated, IDENTIFIER as PLAIN_IDENTIFIER, readDelegated } from "../shared/linear.ts";
 import { bringForward, earliest, runAll, type Timer } from "./alarm.ts";
 import { AWAY, NOT_HELD } from "./decide.ts";
@@ -542,7 +543,7 @@ export class Relay extends DurableObject<LinearApp> {
     let byParent = new Map<string, { session: string; children: string[] }>();
     const read = async (reset: boolean): Promise<Delegated[] | null> => {
       let found: Delegated[] | null = null;
-      await withToken(this.env, "rebuild", "rebuild_unread", async (token) => void (found = await readDelegated(token)));
+      await withToken(this.env, "rebuild", "rebuild_unread", async (token) => void (found = (await readDelegated(token)).map((d) => ({ ...d, issueId: linearKey(d.issueId) }))));
       if (found === null || !reset) return found;
       const delegatedNow = new Set((found as Delegated[]).map((d) => d.issueId));
       byParent = new Map([...(await chains(this.ctx.storage, Date.now()))].map(([parent, c]) => [parent, { session: c.session, children: c.children.filter((child) => delegatedNow.has(child)) }]));

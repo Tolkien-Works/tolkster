@@ -1,4 +1,5 @@
 import type { AgentSessionEventWebhookPayload } from "@linear/sdk/webhooks";
+import { linearKey } from "../shared/issue-key.ts";
 import { LINEAR_ID, TIME } from "../shared/linear.ts";
 import type { Decision, SessionTrust } from "./decide.ts";
 import { type CommentPayload, fromComment as ownerComment } from "./comment.ts";
@@ -107,7 +108,7 @@ export function fromSession(payload: AgentSessionEventWebhookPayload, decision: 
   if (!WEBHOOK_DELIVERY.test(deliveryId) || !request || typeof session.id !== "string" || !LINEAR_ID.test(session.id)) return null;
   if (typeof issueId !== "string" || !LINEAR_ID.test(issueId) || !TIME.test(request.at)) return null;
   const { trust, sessionKind, commentId, at } = request;
-  const base = { deliveryId, sessionId: session.id, issueId, trust, sessionKind, commentId: typeof commentId === "string" && UUID.test(commentId) ? commentId : null, at } as const;
+  const base = { deliveryId, sessionId: session.id, issueId: linearKey(issueId), trust, sessionKind, commentId: typeof commentId === "string" && UUID.test(commentId) ? commentId : null, at } as const;
   switch (decision.kind) {
     case "start":
       return { ...base, kind: "sessionStarted" };
@@ -139,9 +140,9 @@ export function fromIssue(payload: IssuePayload & { actor?: { id?: unknown } | n
   const issue: IssueSnapshot = {
     state: state.type,
     priority: Number.isSafeInteger(priority) ? (priority as number) : null,
-    parentId: typeof parentId === "string" && LINEAR_ID.test(parentId) ? parentId : null,
+    parentId: typeof parentId === "string" && LINEAR_ID.test(parentId) ? linearKey(parentId) : null,
   };
-  const base = { deliveryId, issueId: id, at: updatedAt, issue };
+  const base = { deliveryId, issueId: linearKey(id), at: updatedAt, issue };
   const actor = payload.actor?.id;
   const by = actor === ownerUserId ? "owner" : actor === appUserId ? "chain" : null;
   const now = appUserId !== null && delegateId === appUserId;
@@ -160,7 +161,7 @@ export function fromIssue(payload: IssuePayload & { actor?: { id?: unknown } | n
     if (was && !now) events.push({ ...base, kind: "delegateChanged", delegated: false, by: null });
   }
   const left = (changed as { parentId?: unknown }).parentId;
-  const from = "parentId" in changed && typeof left === "string" && UUID.test(left) && left !== issue.parentId ? left : null;
+  const from = "parentId" in changed && typeof left === "string" && UUID.test(left) && linearKey(left) !== issue.parentId ? linearKey(left) : null;
   if ("stateId" in changed || "parentId" in changed) events.push({ ...base, kind: "issueStateChanged", from });
   // Linear's priorities are 0 to 4, as the machine takes them.
   if ("priority" in changed && issue.priority !== null && issue.priority <= 4 && issue.priority >= 0) events.push({ ...base, kind: "priorityChanged" });

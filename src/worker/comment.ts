@@ -1,3 +1,4 @@
+import { linearKey } from "../shared/issue-key.ts";
 import { IDENTIFIER, LINEAR_ID, TIME } from "../shared/linear.ts";
 
 // Linear's Comment webhooks: which comments are the owner's, for the machines'
@@ -45,7 +46,7 @@ export function fromComment(payload: CommentPayload, ownerId: string): OwnerComm
   if (!ownerId || userId !== ownerId || (botActor !== undefined && botActor !== null) || typeof createdAt !== "string" || !TIME.test(createdAt)) return null;
   const identifier = issue?.identifier;
   return {
-    issueId,
+    issueId: linearKey(issueId),
     commentId: id,
     identifier: typeof identifier === "string" && IDENTIFIER.test(identifier) ? identifier : null,
     at: createdAt,

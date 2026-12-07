@@ -7,7 +7,8 @@
 // answers, the parent's and sub-issues' events, a chain's forward and answer) are never
 // taken from outside.
 
-import { IDENTIFIER, TIME } from "../../shared/linear.ts";
+import { ANY_IDENTIFIER, ISSUE_KEY } from "../../shared/issue-key.ts";
+import { TIME } from "../../shared/linear.ts";
 import { bool, check, Invalid, list, object, oneOf, str, whole } from "../check.ts";
 import { BRANCH, REPO, SHA } from "../github.ts";
 import { HEAD, HOST, ID, UUID, WORKTREE } from "../state.ts";
@@ -19,7 +20,7 @@ import { CHECKS, COMMENT_KINDS, ISSUE_STATES, MERGE_STATES, PR_STATUSES, READERS
 // instead (REPO).
 const REPO_NAME = /^[^\u0000-\u001f\u007f-\u009f]{1,200}$/;
 // A command's ID: its issue, then its store's command counter.
-const COMMAND = /^[0-9a-f-]{36}\.\d{1,12}$/;
+const COMMAND = /^(linear:[A-Za-z0-9][A-Za-z0-9-]{0,63}|shortcut:[1-9][0-9]{0,11})\.\d{1,12}$/;
 // The triage machine's command's ID (triage.ts).
 const TRIAGE_COMMAND = /^triage\.\d{1,12}$/;
 // Orca's handle, behind `<host>@` on a remote host (cli/src/plain.rs, split_terminal).
@@ -36,7 +37,7 @@ const PARENT_BY: readonly DelegatedBy[] = [...BY, "unknown"];
 export function parseEvent(value: unknown): Event {
   const e = object(value, "event");
   const id = str(e.id, EVENT_ID, "id");
-  const issue = str(e.issue, UUID, "issue");
+  const issue = str(e.issue, ISSUE_KEY, "issue");
   const base = { id, issue };
   const at = () => str(e.at, TIME, "at");
   const session = () => str(e.session, UUID, "session");
@@ -50,7 +51,7 @@ export function parseEvent(value: unknown): Event {
     case "delegateChanged":
       return { ...base, kind: e.kind, by: oneOf(e.by, BY, "by"), at: at() };
     case "issueStateChanged":
-      return { ...base, kind: e.kind, state: oneOf(e.state, ISSUE_STATES, "state"), triage: flag(e.triage, "triage"), parent: e.parent === null ? null : str(e.parent, UUID, "parent"), ...(e.from === undefined ? {} : { from: str(e.from, UUID, "from") }), at: at() };
+      return { ...base, kind: e.kind, state: oneOf(e.state, ISSUE_STATES, "state"), triage: flag(e.triage, "triage"), parent: e.parent === null ? null : str(e.parent, ISSUE_KEY, "parent"), ...(e.from === undefined ? {} : { from: str(e.from, ISSUE_KEY, "from") }), at: at() };
     case "priorityChanged":
       return { ...base, kind: e.kind, priority: whole(e.priority, "priority", 4), at: at() };
     case "prOpened":
@@ -93,7 +94,7 @@ export function parseEvent(value: unknown): Event {
       // Only `tolkster issue chain`'s ask comes from outside; its forward and answer pass
       // between stores.
       check(e.role === "ask", "role");
-      return { ...base, kind: e.kind, role: "ask", session: session(), run: str(e.run, ID, "run"), children: list(e.children, "children", 50).map((c) => str(c, UUID, "child")) };
+      return { ...base, kind: e.kind, role: "ask", session: session(), run: str(e.run, ID, "run"), children: list(e.children, "children", 50).map((c) => str(c, ISSUE_KEY, "child")) };
     default:
       throw new Invalid("invalid kind");
   }
@@ -106,7 +107,7 @@ export function parseTriageEvent(value: unknown): TriageEvent {
   const id = str(e.id, EVENT_ID, "id");
   switch (e.kind) {
     case "triageAsked":
-      return { id, kind: e.kind, issue: str(e.issue, UUID, "issue") };
+      return { id, kind: e.kind, issue: str(e.issue, ISSUE_KEY, "issue") };
     case "triageEnded":
       return { id, kind: e.kind, terminal: str(e.terminal, TERMINAL, "terminal") };
     case "commandResult":
@@ -121,9 +122,9 @@ function parseTriageData(value: unknown): TriageData {
   const out: TriageData = {};
   if (d.session !== undefined) {
     const s = object(d.session, "session");
-    out.session = { id: str(s.id, ID, "session.id"), terminal: str(s.terminal, TERMINAL, "session.terminal"), issues: list(s.issues, "session.issues", 50).map((i) => str(i, IDENTIFIER, "session.issues")) };
+    out.session = { id: str(s.id, ID, "session.id"), terminal: str(s.terminal, TERMINAL, "session.terminal"), issues: list(s.issues, "session.issues", 50).map((i) => str(i, ANY_IDENTIFIER, "session.issues")) };
   }
-  if (d.waiting !== undefined) out.waiting = list(d.waiting, "waiting", MAX_ASKED).map((i) => str(i, UUID, "waiting"));
+  if (d.waiting !== undefined) out.waiting = list(d.waiting, "waiting", MAX_ASKED).map((i) => str(i, ISSUE_KEY, "waiting"));
   if (d.open !== undefined) out.open = bool(d.open, "open");
   return out;
 }
@@ -172,7 +173,7 @@ export function parseWaitsOn(value: unknown): WaitsOn {
 function members(value: unknown, what: string): { id: string; done: boolean; updatedAt: string }[] {
   return list(value, what, 50).map((v) => {
     const m = object(v, what);
-    return { id: str(m.id, UUID, `${what}.id`), done: bool(m.done, `${what}.done`), updatedAt: str(m.updatedAt, TIME, `${what}.updatedAt`) };
+    return { id: str(m.id, ISSUE_KEY, `${what}.id`), done: bool(m.done, `${what}.done`), updatedAt: str(m.updatedAt, TIME, `${what}.updatedAt`) };
   });
 }
 
@@ -192,7 +193,7 @@ function parseRead(value: unknown): IssueRead {
   let parent: IssueRead["parent"] = null;
   if (r.parent !== null) {
     const p = object(r.parent, "read.parent");
-    parent = { id: str(p.id, UUID, "read.parent.id"), delegated: bool(p.delegated, "read.parent.delegated"), by: oneOf(p.by, PARENT_BY, "read.parent.by"), state: oneOf(p.state, ISSUE_STATES, "read.parent.state"), priority: whole(p.priority, "read.parent.priority", 4), updatedAt: str(p.updatedAt, TIME, "read.parent.updatedAt") };
+    parent = { id: str(p.id, ISSUE_KEY, "read.parent.id"), delegated: bool(p.delegated, "read.parent.delegated"), by: oneOf(p.by, PARENT_BY, "read.parent.by"), state: oneOf(p.state, ISSUE_STATES, "read.parent.state"), priority: whole(p.priority, "read.parent.priority", 4), updatedAt: str(p.updatedAt, TIME, "read.parent.updatedAt") };
   }
   return {
     updatedAt: str(r.updatedAt, TIME, "read.updatedAt"),

@@ -6,7 +6,7 @@ import { contextAsked, describeIssue, issueFacts, type IssuePayload, issueIds, t
 const AT = "2026-09-28T00:00:00.000Z";
 const ID = "22f14dcb-a0e9-4ad5-bc3b-7896c9f14212";
 const data = (type: string) => ({ id: ID, identifier: "TW-163", title: "Not read", updatedAt: AT, state: { type } });
-const action = { issueId: ID, at: AT };
+const action = { issueId: `linear:${ID}`, at: AT };
 
 const APP = "app-1";
 const PARENT = "9a0e2f6b-1c1d-4e55-8a77-0b1f0c2d3e4f";
@@ -21,7 +21,7 @@ test("an issue completed asks its store for its context, by its ID and time alon
 
 test("an issue created in a triage state asks the triage machine, whoever created it, and asks for no context", () => {
   // Not judged by the app user ID: `listen` checks the creator.
-  assert.equal(triageAsked({ action: "create", data: data("triage") }), ID);
+  assert.equal(triageAsked({ action: "create", data: data("triage") }), `linear:${ID}`);
   assert.equal(contextAsked({ action: "create", data: data("triage") }, null), null);
   assert.equal(contextAsked({ action: "create", data: data("triage") }, KNOWN), null);
   for (const type of ["backlog", "unstarted", "started", "completed", "canceled"]) {
@@ -42,11 +42,11 @@ test("with what the Durable Object knows, only a completion that is Tolkster's a
   // Completed with a Tolkster session on it, as a mention or an undelegated issue leaves it,
   // or on its parent, as a parent worked through its sub-issues has.
   const finished = { action: "update", data: { ...data("completed"), delegateId: null, parentId: PARENT }, updatedFrom: { stateId: "s0" } };
-  assert.deepEqual(contextAsked(finished, { appUserId: APP, withSessions: [ID] }), action);
-  assert.deepEqual(contextAsked(finished, { appUserId: APP, withSessions: [PARENT] }), action);
+  assert.deepEqual(contextAsked(finished, { appUserId: APP, withSessions: [`linear:${ID}`] }), action);
+  assert.deepEqual(contextAsked(finished, { appUserId: APP, withSessions: [`linear:${PARENT}`] }), action);
   assert.equal(contextAsked(finished, { appUserId: APP, withSessions: ["other"] }), null);
-  assert.deepEqual(issueIds(finished), [ID, PARENT]);
-  assert.deepEqual(issueIds({ data: { id: ID, parentId: "not an id!" } }), [ID]);
+  assert.deepEqual(issueIds(finished), [`linear:${ID}`, `linear:${PARENT}`]);
+  assert.deepEqual(issueIds({ data: { id: ID, parentId: "not an id!" } }), [`linear:${ID}`]);
   const others: object[] = [
     { action: "update", data: data("completed"), updatedFrom: { stateId: "s0" } },
     { action: "update", data: { ...data("completed"), delegateId: "other-app", subscriberIds: ["u1"] }, updatedFrom: { stateId: "s0" } },

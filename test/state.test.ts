@@ -328,14 +328,14 @@ test("each repo's conversations checkout is kept, and replaced when made anew", 
 
 test("an issue's one context comment is kept by its ID, and a replacement overwrites it", async () => {
   const storage = new MemoryStorage();
-  const comment = { issueId: "i-1", commentId: "c0c0c0c0-0000-4000-8000-000000000001", at: at(1) };
-  assert.deepEqual(await ok(storage, { op: "contextComment", issueId: "i-1" }), { comment: null });
+  const comment = { issueId: "linear:i-1", commentId: "c0c0c0c0-0000-4000-8000-000000000001", at: at(1) };
+  assert.deepEqual(await ok(storage, { op: "contextComment", issueId: "linear:i-1" }), { comment: null });
   await ok(storage, { op: "setContextComment", comment: { ...comment, body: "x" } });
-  assert.deepEqual(await ok(storage, { op: "contextComment", issueId: "i-1" }), { comment });
+  assert.deepEqual(await ok(storage, { op: "contextComment", issueId: "linear:i-1" }), { comment });
   const replaced = { ...comment, commentId: "c0c0c0c0-0000-4000-8000-000000000002", at: at(2) };
   await ok(storage, { op: "setContextComment", comment: replaced });
-  assert.deepEqual(await ok(storage, { op: "contextComment", issueId: "i-1" }), { comment: replaced });
-  assert.deepEqual(await ok(storage, { op: "contextComment", issueId: "i-2" }), { comment: null });
+  assert.deepEqual(await ok(storage, { op: "contextComment", issueId: "linear:i-1" }), { comment: replaced });
+  assert.deepEqual(await ok(storage, { op: "contextComment", issueId: "linear:i-2" }), { comment: null });
   for (const bad of [{ ...comment, commentId: "not a uuid" }, { ...comment, issueId: "i 1" }, { ...comment, at: "now" }]) {
     assert.equal((await handle(storage, { op: "setContextComment", comment: bad }, 0)).status, 400, JSON.stringify(bad));
   }
@@ -420,10 +420,10 @@ test("each outcome says what the log keeps: the op and its counts, never a workt
   const set = await log({ op: "setCheckout", checkout });
   assert.deepEqual(set, { op: "setCheckout", repoId: "r1" });
   assert.deepEqual(await log({ op: "checkouts" }), { op: "checkouts", checkouts: 1 });
-  const comment = { issueId: "i-1", commentId: "c0c0c0c0-0000-4000-8000-000000000001", at: at(2) };
-  assert.deepEqual(await log({ op: "contextComment", issueId: "i-1" }), { op: "contextComment", issueId: "i-1", found: false });
-  assert.deepEqual(await log({ op: "setContextComment", comment }), { op: "setContextComment", issueId: "i-1", commentId: comment.commentId });
-  assert.deepEqual(await log({ op: "contextComment", issueId: "i-1" }), { op: "contextComment", issueId: "i-1", found: true });
+  const comment = { issueId: "linear:i-1", commentId: "c0c0c0c0-0000-4000-8000-000000000001", at: at(2) };
+  assert.deepEqual(await log({ op: "contextComment", issueId: "linear:i-1" }), { op: "contextComment", issueId: "linear:i-1", found: false });
+  assert.deepEqual(await log({ op: "setContextComment", comment }), { op: "setContextComment", issueId: "linear:i-1", commentId: comment.commentId });
+  assert.deepEqual(await log({ op: "contextComment", issueId: "linear:i-1" }), { op: "contextComment", issueId: "linear:i-1", found: true });
   assert.deepEqual(await log({ op: "triaging", session: "s-1", identifier: "TW-1" }), { op: "triaging", identifier: "TW-1", holds: false });
   assert.deepEqual(await log({ op: "workers" }), { op: "workers", workers: 1 });
   assert.deepEqual(await log({ op: "forgetWorker", worktreeId: worker.worktreeId }), { op: "forgetWorker", forgotten: true });
@@ -433,19 +433,19 @@ test("each outcome says what the log keeps: the op and its counts, never a workt
 
 test("a session event stores the app user ID and its issue, refreshed daily and pruned after 90 days", async () => {
   const storage = new MemoryStorage();
-  assert.deepEqual(await tolkstersIssues(storage, ["issue-1"], 0), { appUserId: null, withSessions: [] });
-  await recordSessionEvent(storage, "app-1", "issue-1", 1000);
+  assert.deepEqual(await tolkstersIssues(storage, ["linear:issue-1"], 0), { appUserId: null, withSessions: [] });
+  await recordSessionEvent(storage, "app-1", "linear:issue-1", 1000);
   await recordSessionEvent(storage, "app-1", null, 1000);
-  assert.deepEqual(await tolkstersIssues(storage, ["issue-1", "issue-2", "not an id!"], 1000), { appUserId: "app-1", withSessions: ["issue-1"] });
+  assert.deepEqual(await tolkstersIssues(storage, ["linear:issue-1", "linear:issue-2", "not an id!"], 1000), { appUserId: "app-1", withSessions: ["linear:issue-1"] });
   // A later event within the day writes nothing; one after it refreshes the time.
-  await recordSessionEvent(storage, "app-1", "issue-1", 1000 + SESSION_ISSUE_REFRESH_MS - 1);
-  assert.equal(storage.data.get("session-issue:issue-1"), 1000);
-  await recordSessionEvent(storage, "app-2", "issue-1", 1000 + SESSION_ISSUE_REFRESH_MS);
+  await recordSessionEvent(storage, "app-1", "linear:issue-1", 1000 + SESSION_ISSUE_REFRESH_MS - 1);
+  assert.equal(storage.data.get("session-issue:linear:issue-1"), 1000);
+  await recordSessionEvent(storage, "app-2", "linear:issue-1", 1000 + SESSION_ISSUE_REFRESH_MS);
   const seen = 1000 + SESSION_ISSUE_REFRESH_MS;
-  assert.deepEqual(await tolkstersIssues(storage, ["issue-1"], seen + SESSION_ISSUE_KEEP_MS), { appUserId: "app-2", withSessions: ["issue-1"] });
-  assert.deepEqual(await tolkstersIssues(storage, ["issue-1"], seen + SESSION_ISSUE_KEEP_MS + 1), { appUserId: "app-2", withSessions: [] });
+  assert.deepEqual(await tolkstersIssues(storage, ["linear:issue-1"], seen + SESSION_ISSUE_KEEP_MS), { appUserId: "app-2", withSessions: ["linear:issue-1"] });
+  assert.deepEqual(await tolkstersIssues(storage, ["linear:issue-1"], seen + SESSION_ISSUE_KEEP_MS + 1), { appUserId: "app-2", withSessions: [] });
   await ok(storage, { op: "take", claims: [{ name: "request-x", ttlMs: null }], token: RUN_A }, seen + SESSION_ISSUE_KEEP_MS + 1);
-  assert.equal(storage.data.has("session-issue:issue-1"), false);
+  assert.equal(storage.data.has("session-issue:linear:issue-1"), false);
   // Only IDs are taken.
   await assert.rejects(recordSessionEvent(storage, "not an id!", null, 0));
   await assert.rejects(recordSessionEvent(storage, "app-2", "not an id!", 0));
@@ -469,16 +469,16 @@ test("an owner's delegation and un-delegation on the Issue webhook count the mom
 
 test("a delegation Tolkster made is kept per sub-issue, replaced by a later one, and pruned after 90 days", async () => {
   const storage = new MemoryStorage();
-  const made = { issueId: "issue-2", parentIssueId: "issue-1", sessionId: "s-1", at: at(1) };
+  const made = { issueId: "linear:issue-2", parentIssueId: "linear:issue-1", sessionId: "s-1", at: at(1) };
   assert.deepEqual(await ok(storage, { op: "delegate", delegation: made }), {});
-  assert.deepEqual(await ok(storage, { op: "delegations", issues: ["issue-2", "issue-3"] }), { delegations: { "issue-2": made, "issue-3": null } });
+  assert.deepEqual(await ok(storage, { op: "delegations", issues: ["linear:issue-2", "linear:issue-3"] }), { delegations: { "linear:issue-2": made, "linear:issue-3": null } });
   const again = { ...made, sessionId: "s-9", at: at(5) };
   await ok(storage, { op: "delegate", delegation: again }, 1000);
-  assert.deepEqual(await delegated(storage, "issue-2", 2000), again);
+  assert.deepEqual(await delegated(storage, "linear:issue-2", 2000), again);
   // Past DELEGATION_KEEP_MS it counts for nothing, and the next prune removes it.
-  assert.equal(await delegated(storage, "issue-2", 1000 + DELEGATION_KEEP_MS + 1), null);
+  assert.equal(await delegated(storage, "linear:issue-2", 1000 + DELEGATION_KEEP_MS + 1), null);
   await ok(storage, { op: "take", claims: [{ name: "request-x", ttlMs: null }], token: RUN_A }, 1000 + DELEGATION_KEEP_MS + 1);
-  assert.equal(storage.data.has("delegated:issue-2"), false);
+  assert.equal(storage.data.has("delegated:linear:issue-2"), false);
   // Only IDs and a time are taken.
   for (const bad of [{ ...made, issueId: "TW 2" }, { ...made, at: "yesterday" }, { ...made, sessionId: undefined }]) {
     assert.equal((await handle(storage, { op: "delegate", delegation: bad }, 0)).status, 400);
@@ -498,10 +498,10 @@ test("a reset keeps only the machines' counters, the context comments' and the d
     "claim:verdict-TW-1": { takenAt: 0, token: RUN_A, ttlMs: null },
     "worker:r1::D:/wt/tw-1": { issue: "TW-1" },
     // A context comment its current shape can't hold goes.
-    "context-comment:i-9": { issueId: "i-9", at: "yesterday" },
+    "context-comment:linear:i-9": { issueId: "linear:i-9", at: "yesterday" },
     // A delegation is kept in its current shape, so its sub-issue's session is still trusted.
-    "delegated:i-2": { ...contract.delegation, storedMs: 5, note: "text" },
-    "delegated:i-3": { ...contract.delegation, issueId: "i-3" },
+    "delegated:linear:i-2": { ...contract.delegation, storedMs: 5, note: "text" },
+    "delegated:linear:i-3": { ...contract.delegation, issueId: "linear:i-3" },
   });
   // A kept context comment is rebuilt in its current shape, without what it doesn't hold.
   await storage.put(`context-comment:${contract.contextComment.issueId}`, { ...contract.contextComment, note: "text" });
@@ -510,7 +510,7 @@ test("a reset keeps only the machines' counters, the context comments' and the d
     [`machine:issue:${issue}`, { ...newStore(issue), rev: 9, seq: 4, commandSeq: 7 }],
     [TRIAGE_KEY, { ...newTriage(), rev: 3, commandSeq: 5 }],
     [`context-comment:${contract.contextComment.issueId}`, contract.contextComment],
-    ["delegated:i-2", { ...contract.delegation, storedMs: 5 }],
+    ["delegated:linear:i-2", { ...contract.delegation, storedMs: 5 }],
   ]);
   // One that fails before it records the version is run again, and keeps the same.
   // What it loses is logged before anything changes, so the attempt that fails has logged it.

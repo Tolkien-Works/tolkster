@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toWire } from "../src/worker/route.ts";
-import { apply, B, check, deadline, given, ev, HOUR, ISSUE, MIN, NOW, P, result, rowsOf, S, SHA, T0, T1, type Case } from "./machine-fixture.ts";
+import { apply, B, C, check, deadline, ev, given, HOUR, ISSUE, MIN, NOW, P, result, rowsOf, S, SHA, T0, T1, type Case } from "./machine-fixture.ts";
 import { cancelledIssue, evaluated, evaluatePr, fresh, halted, own, owed, pr, readOf, requested, SHA2, updating } from "./machine-work-fixture.ts";
 
 // docs/state-machine.md's work transitions, one case per row, in the doc's order, as the
@@ -36,7 +36,7 @@ const cases: Case[] = [
   { row: "running prPushed", when: "Otherwise", given: { work: "rest" }, event: ev("checksCompleted", { sha: SHA, result: "passed", at: T1 }), expect: { work: "rest", commands: [] } },
   { row: "launching prPushed", when: "`evaluatePr` is sent", given: { work: "held", facts: { pr: pr() } }, event: ev("prPushed", { pr: 7, head: SHA2, before: SHA, at: T1 }), expect: { work: "held", commands: [] } },
   { row: "halted prPushed", when: "A halted worker", given: { work: "halted", facts: { pr: pr() } }, event: ev("prPushed", { pr: 7, head: SHA2, before: SHA, at: T1 }), expect: { work: "halted", commands: [] } },
-  { row: "launching ownerCommented", when: "Each comment is read", given: { work: "held", facts: { commentTold: T1 } }, event: ev("ownerCommented", { comment: B, at: T1 }), expect: { work: "held", commands: ["readComment"] } },
+  { row: "launching ownerCommented", when: "Each comment is read", given: { work: "held", facts: { commentTold: T1 } }, event: ev("ownerCommented", { comment: C, at: T1 }), expect: { work: "held", commands: ["readComment"] } },
   { row: "halted prMerged", when: "Its stop isn't confirmed", given: { work: "halted", facts: { pr: pr(), halted }, w: { stop: owed } }, event: ev("prMerged", { pr: 7, at: T1 }), expect: { work: "merged", commands: ["stopWorker"], workOwn: 2 * MIN } },
   { row: "exited prMerged", when: "Otherwise", given: { work: "rest", facts: { pr: pr() } }, event: ev("prMerged", { pr: 7, at: T1 }), expect: { work: "merged", commands: ["reapWorktree"], workOwn: 10 * MIN } },
   { row: "idle prMerged", when: "`merged`'s deadline", given: { work: "idle", facts: { pr: pr() } }, event: ev("prMerged", { pr: 7, at: T1 }), expect: { work: "merged", commands: [], out: ["prRecorded", "slotReleased"], workOwn: 10 * MIN } },
@@ -107,8 +107,8 @@ const cases: Case[] = [
   { row: "launching commandResult", when: "`startRound` failed with its line typed", given: { work: "launching", facts: { pr: pr() }, w: { launch: "round", inRound: SHA }, queue: [{ kind: "startRound", machine: "work" }] }, event: result(`${ISSUE}.1`, "failed", { typed: true }), expect: { work: "running", workOwn: HOUR, commands: [] } },
   { row: "launching commandResult", when: "`startRound` failed with no line typed: its proposal is dropped, so nothing is marked or counted", given: { work: "launching", facts: { pr: pr() }, w: { launch: "round" }, queue: [{ kind: "startRound", machine: "work" }] }, event: result(`${ISSUE}.1`, "failed"), expect: { work: "rest", workOwn: 10 * MIN, commands: [] } },
   { row: "launching commandResult", when: "`startRound` lost", given: { work: "launching", facts: { pr: pr() }, w: { launch: "round" }, queue: [{ kind: "startRound", machine: "work" }] }, event: result(`${ISSUE}.1`, "lost"), expect: { work: "rest", workOwn: 6 * HOUR, commands: ["evaluatePr"] } },
-  { row: "launching commandResult", when: "`readComment`: a reply to a note", given: { work: "reaped", queue: [{ kind: "readComment", machine: "work", params: { comment: B, at: fresh } }] }, event: result(`${ISSUE}.1`, "ok", { comment: { kind: "noteReply", newestOwnerAt: fresh, state: "open", root: S } }), expect: { req: "requested", work: "reaped", commands: ["readIssue"], reqOwn: 15 * MIN } },
-  { row: "launching commandResult", when: "`readComment` failed", given: { work: "running", queue: [{ kind: "readComment", machine: "work", params: { comment: B, at: fresh } }] }, event: result(`${ISSUE}.1`, "failed"), expect: { work: "running", commands: ["readComment"] } },
+  { row: "launching commandResult", when: "`readComment`: a reply to a note", given: { work: "reaped", queue: [{ kind: "readComment", machine: "work", params: { comment: C, at: fresh } }] }, event: result(`${ISSUE}.1`, "ok", { comment: { kind: "noteReply", newestOwnerAt: fresh, state: "open", root: S } }), expect: { req: "requested", work: "reaped", commands: ["readIssue"], reqOwn: 15 * MIN } },
+  { row: "launching commandResult", when: "`readComment` failed", given: { work: "running", queue: [{ kind: "readComment", machine: "work", params: { comment: C, at: fresh } }] }, event: result(`${ISSUE}.1`, "failed"), expect: { work: "running", commands: ["readComment"] } },
   { row: "running commandResult", when: "`readComment`: a plain comment", given: { work: "running", queue: [{ kind: "readComment", machine: "work" }] }, event: result(`${ISSUE}.1`, "ok", { comment: { kind: "plain", newestOwnerAt: T1, state: "open" } }), expect: { work: "running", commands: ["deliverMessage"] } },
   { row: "running commandResult", when: "`deliverMessage` of a comment's line succeeded", given: { work: "idle", queue: [{ kind: "deliverMessage", machine: "work", params: { comment: true, through: T1 } }] }, event: result(`${ISSUE}.1`, "ok"), expect: { work: "idle", commands: [] } },
   { row: "running commandResult", when: "`deliverMessage` or `startRound` held", given: { work: "running", queue: [{ kind: "deliverMessage", machine: "work" }] }, event: result(`${ISSUE}.1`, "held"), expect: { work: "held", workOwn: 10 * MIN } },

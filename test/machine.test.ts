@@ -31,6 +31,12 @@ test("each report in the contract fixture reads back as itself", () => {
   assert.deepEqual(contract.reports.filter((r) => "sequence" in r).map((r) => r.report).filter((r) => (OBSERVATIONS as readonly string[]).includes(r)), [...OBSERVATIONS]);
 });
 
+test("a report names its issue by a key that names its tracker, never a bare ID", () => {
+  const landed = (issueId: string) => parseReport({ report: "landed", issueId, sessionId: "s-1", head: "2878d3d000000000000000000000000000000000" });
+  assert.equal(landed("shortcut:42")?.report, "landed");
+  for (const bad of ["0a1b-2c", "linear:", "shortcut:0", "jira:1"]) assert.equal(landed(bad), null, bad);
+});
+
 test("the contract fixture has the hook's reports", () => {
   assert.deepEqual(contract.reports.map(parseReport).filter((r) => r !== null && fromHook(r)).map((r) => r.report), ["agentIdle", "agentBackground"]);
 });
@@ -136,7 +142,7 @@ test("a refused report answers a status tolkster sends it again on, logging no w
 // for field: a field dropped or renamed on either side fails here or in cargo test.
 test("each result's data in the contract fixture is the machine's, as it reads it", () => {
   for (const [name, data] of Object.entries(contract.resultData)) {
-    const event = parseEvent({ kind: "commandResult", id: "r", issue: "1b2c3d4e-0000-4000-8000-000000000001", command: "1b2c3d4e-0000-4000-8000-000000000001.1", result: "ok", data });
+    const event = parseEvent({ kind: "commandResult", id: "r", issue: "linear:1b2c3d4e-0000-4000-8000-000000000001", command: "linear:1b2c3d4e-0000-4000-8000-000000000001.1", result: "ok", data });
     assert.ok(event.kind === "commandResult");
     assert.deepEqual(event.data, data, name);
   }

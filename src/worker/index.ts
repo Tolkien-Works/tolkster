@@ -1,5 +1,6 @@
 import type { AgentSessionEventWebhookPayload } from "@linear/sdk/webhooks";
-import { clearDelegateMadeBy, createActivity, IDENTIFIER, type WebhookType } from "../shared/linear.ts";
+import { linearKey } from "../shared/issue-key.ts";
+import { clearDelegateMadeBy, createActivity, IDENTIFIER, LINEAR_ID, type WebhookType } from "../shared/linear.ts";
 import { isFresh, SIGNATURE_HEADER, verifySignature } from "../shared/signature.ts";
 import { type CommentPayload, describeComment } from "./comment.ts";
 import { acknowledgement, type Decision, decide } from "./decide.ts";
@@ -157,7 +158,7 @@ async function sessionEvent(env: Env, event: AgentSessionEventWebhookPayload, ct
   const appUserId = typeof event.appUserId === "string" ? event.appUserId : null;
   const ask = Boolean(issueId) && (session.creatorId ?? session.creator?.id) !== env.OWNER_USER_ID;
   if (!ask && appUserId === null) return false;
-  const call = relay(env).sessionEvent(appUserId, issueId, ask).catch((thrown) => {
+  const call = relay(env).sessionEvent(appUserId, typeof issueId === "string" && LINEAR_ID.test(issueId) ? linearKey(issueId) : null, ask).catch((thrown) => {
     error(ask ? "delegation_read_failed" : "session_event_record_failed", { sessionId: session?.id ?? null, recorded: appUserId === null ? null : "unknown", error: describe(thrown) });
     return false;
   });

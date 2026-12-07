@@ -64,7 +64,7 @@ chain, then takes its chain back.
 
 ## The contract
 
-`test/contract.json` holds every shape the Durable Object stores as the CLI writes it. Both sides test against it, so a field added on one fails its test until the other has it.
+`test/contract.json` holds every shape the Durable Object stores as the CLI writes it, an issue by its key ([Stores](state-machine.md#stores)). Both sides test against it, so a field added on one fails its test until the other has it.
 
 ## Invariants
 

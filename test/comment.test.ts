@@ -7,7 +7,7 @@ const OWNER = "7c1d9e20-4b3a-4f58-9a61-0d2e8f3b5c4c";
 const ISSUE = "22f14dcb-a0e9-4ad5-bc3b-7896c9f14212";
 const COMMENT = "78d61edf-6060-4272-a871-3436549db095";
 const data = { id: COMMENT, body: "Not read", issueId: ISSUE, userId: OWNER, createdAt: AT, updatedAt: AT, issue: { id: ISSUE, identifier: "TW-192", title: "Not read" } };
-const action = { issueId: ISSUE, commentId: COMMENT, identifier: "TW-192", at: AT };
+const action = { issueId: `linear:${ISSUE}`, commentId: COMMENT, identifier: "TW-192", at: AT };
 
 test("the owner's new comment on an issue is told by its IDs alone", () => {
   assert.deepEqual(fromComment({ action: "create", data }, OWNER), action);
