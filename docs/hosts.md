@@ -62,7 +62,8 @@ keeps its own credentials and the realtime secret.
   code. It serves no "newest". The Worker reads the artifact as
   the GitHub App, only a `main` build of that commit, never a release, which anyone who can
   push can edit. `listen` adds its own commit to each
-  `tolkster worker` line (`--build`); a host on another downloads that build beside its
+  `tolkster worker` line (`--build`), which a host reads before the rest, so an option it
+  doesn't know yet can't stop it; a host on another downloads that build beside its
   binary, renames it over (a Windows host renames its running exe aside first) and restarts
   the worker on it. No build of that commit, or a failed swap, runs the host's own. A `listen`
   without `develop` swaps likewise ([Keeping up with main](realtime.md#keeping-up-with-main)).
