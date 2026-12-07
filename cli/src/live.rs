@@ -16,7 +16,7 @@ use crate::plain::{self, CommandId, Id, IssueKey};
 use crate::shortcut::{self, Role};
 use crate::ports::{Begun, Calls, Candidate, CommentFacts, IssueFacts, Machines, Reaped, Tracker, TriageQueue, comment_facts};
 use crate::post;
-use crate::request::{Issue, Session, Thread};
+use crate::request::{Issue, MANUAL_MERGE_LABEL, Session, Thread};
 use crate::runtime::Shared;
 use crate::sessions::{self, Bodies, ClosedRead, Read, Tolksters};
 use crate::state::State;
@@ -318,7 +318,7 @@ impl Tracker for LinearApp<'_> {
         post::reply_once(&Linear(self.agent), issue_id, root, body, key).map(|reply| reply.is_some())
     }
     fn tolksters(&self, identifiers: &[IssueKey]) -> Result<Tolksters, Error> {
-        sessions::tolksters_issues(self.agent, identifiers, self.owner_id)
+        tolksters_of(self.agent, identifiers, self.owner_id)
     }
     fn closed(&self, issue_id: &Id) -> Result<ClosedRead, Error> {
         sessions::read_closed(self.agent, issue_id)
@@ -340,5 +340,102 @@ impl Tracker for LinearApp<'_> {
     }
     fn release_issue(&self, issue_id: &Id) -> Result<(), Error> {
         issue_state::release_issue(self.agent, issue_id)
+    }
+}
+
+// Which of these issues are Tolkster's, and whether each is finished, on either tracker: a
+// host's worktrees may be on both. Linear's in one read (`sessions::tolksters_issues`), each
+// story alone (`shortcut::read::now`), keyed as asked.
+pub fn tolksters_of(agent: &Agent, identifiers: &[IssueKey], owner_id: &str) -> Result<Tolksters, Error> {
+    let (stories, issues): (Vec<&IssueKey>, Vec<&IssueKey>) = identifiers.iter().partition(|key| key.tracker() == plain::Tracker::Shortcut);
+    let issues: Vec<IssueKey> = issues.into_iter().cloned().collect();
+    let mut tolksters = if issues.is_empty() { Tolksters::new() } else { sessions::tolksters_issues(agent, &issues, owner_id)? };
+    if let Some(install) = (!stories.is_empty()).then(|| shortcut::install(agent, None)).transpose()? {
+        for key in stories {
+            if let Some(now) = shortcut::read::now(&shortcut::story(agent, key.as_str())?, &install) {
+                tolksters.insert(key.to_string(), now);
+            }
+        }
+    }
+    Ok(tolksters)
+}
+
+// Shortcut as the agent app, for `listen`'s commands on a story and a story's worker's setup:
+// an issue is a story by its number. Triage, chains, notes, a completed issue's context and
+// description history are Linear's alone, and refused or read as none.
+pub struct ShortcutApp<'a> {
+    pub agent: &'a Agent,
+    pub state: &'a State<'a>,
+    pub owner_id: &'a str,
+}
+
+fn none_on_a_story(what: &str) -> Error {
+    Error::Failed(format!("{what} is Linear's alone: a story has none"))
+}
+
+impl Tracker for ShortcutApp<'_> {
+    // Without its prompts, which nothing `listen` decides reads.
+    fn session(&self, session_id: &Id) -> Result<Session, Error> {
+        shortcut::read::read_session(self.agent, session_id, None, Read::Owner, self.owner_id)
+    }
+    fn session_with_record(&self, session_id: &Id) -> Result<Session, Error> {
+        shortcut::read::read_session(self.agent, session_id, Some(self.state), Read::Owner, self.owner_id)
+    }
+    fn session_issue(&self, session_id: &Id) -> Result<Option<String>, Error> {
+        Ok(shortcut::read::own_session(self.agent, session_id)?.0.story().map(|n| n.to_string()))
+    }
+    // Shortcut lists no story's sessions, so the read names none (`shortcut::read::issue`).
+    fn issue(&self, identifier: &IssueKey) -> Result<IssueFacts, Error> {
+        let install = shortcut::install(self.agent, None)?;
+        let story = shortcut::story(self.agent, identifier.as_str())?;
+        let updated_at = story.updated_at.as_deref().map(shortcut::time).ok_or_else(|| Error::Failed(format!("{identifier} was read without its clock")))?;
+        Ok(IssueFacts { issue: shortcut::read::issue(&story, &install), updated_at, sessions: Vec::new(), viewer_id: install.member_id })
+    }
+    // Shortcut sends no comment's event, so no command names one of a story's.
+    fn comment(&self, _: &Id) -> Result<Option<CommentFacts>, Error> {
+        Ok(None)
+    }
+    fn thread(&self, _: &Id) -> Result<Result<Thread, &'static str>, Error> {
+        Ok(Err("a story has no notes"))
+    }
+    fn identifiers(&self, issue_ids: &[Id]) -> Result<Vec<String>, Error> {
+        Ok(issue_ids.iter().map(|id| format!("sc-{id}")).collect())
+    }
+    fn manual_merge(&self, issue_id: &Id) -> Result<bool, Error> {
+        Ok(shortcut::story(self.agent, issue_id)?.labels.iter().any(|l| l.name.eq_ignore_ascii_case(MANUAL_MERGE_LABEL)))
+    }
+    fn description_edits(&self, _: &Id) -> Result<Vec<String>, Error> {
+        Ok(Vec::new())
+    }
+    fn post_once(&self, key: &str, input: ActivityInput) -> Result<(), Error> {
+        post::post_once(&Shortcut(self.agent), key, input)
+    }
+    fn send(&self, input: &ActivityInput) -> Result<(), Error> {
+        Shortcut(self.agent).post(input).map(drop)
+    }
+    fn reply_once(&self, _: &Id, _: &Id, _: &str, _: &str) -> Result<bool, Error> {
+        Err(none_on_a_story("a note's thread"))
+    }
+    fn tolksters(&self, identifiers: &[IssueKey]) -> Result<Tolksters, Error> {
+        tolksters_of(self.agent, identifiers, self.owner_id)
+    }
+    fn closed(&self, _: &Id) -> Result<ClosedRead, Error> {
+        Err(none_on_a_story("a completed issue's context"))
+    }
+    fn triage_queue(&self) -> Result<TriageQueue, Error> {
+        Err(none_on_a_story("triage"))
+    }
+    fn issues_closed(&self, _: &[Id]) -> Result<Vec<(Id, Candidate)>, Error> {
+        Err(none_on_a_story("triage"))
+    }
+    fn state_histories(&self, _: &[IssueKey]) -> Result<Vec<bool>, Error> {
+        Err(none_on_a_story("triage"))
+    }
+    // As Linear's: from before started, or back from review (`shortcut::starts`).
+    fn start_issue(&self, issue: &Issue) -> Result<(), Error> {
+        shortcut::move_story(self.agent, &issue.id, Role::Started, shortcut::starts).map(drop)
+    }
+    fn release_issue(&self, _: &Id) -> Result<(), Error> {
+        Err(none_on_a_story("a chain"))
     }
 }

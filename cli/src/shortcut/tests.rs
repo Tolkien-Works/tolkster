@@ -1,7 +1,8 @@
 use serde_json::json;
 
-use super::read::{People, as_session, shown};
+use super::read::{People, as_session, issue, now, shown};
 use super::*;
+use crate::sessions::IssueNow;
 use crate::tracker::{ActivityType, PlanStep};
 
 fn install() -> Install {
@@ -132,4 +133,34 @@ fn a_story_is_shown_as_an_issue_is() {
     assert_eq!(printed["issue"]["state"], json!({ "name": "review", "type": "started" }));
     assert_eq!(printed["issue"]["labels"], json!(["bug"]));
     assert_eq!(printed["comments"], json!([{ "id": "9", "body": "hi", "createdAt": "2026-12-07T05:01:00.000Z", "updatedAt": null, "parentId": "8", "user": { "id": "owner-linear", "displayName": null } }]));
+}
+
+// A story's read keeps who its delegation's own event said delegated it, as an issue whose
+// history aged out does: Shortcut keeps none Tolkster reads, and `unknown` would be waited out
+// and then refused.
+#[test]
+fn a_storys_read_keeps_its_delegator() {
+    use crate::command::read::{Ids, issue_read};
+    let story: Story = serde_json::from_value(json!({ "id": 7, "app_url": "https://app/7", "workflow_state_id": 400, "owner_ids": ["agent"] })).unwrap();
+    let ids = Ids { viewer: "agent", owner: "owner-linear" };
+    let read = issue_read(&issue(&story, &install()), "2026-12-07T05:00:00.000Z", &ids, None, &[], None).unwrap();
+    assert_eq!((&read["delegate"], &read["state"]), (&json!("aged"), &json!("open")));
+    let unassigned = Story { owner_ids: vec!["owner-member".into()], ..story };
+    assert_eq!(issue_read(&issue(&unassigned, &install()), "2026-12-07T05:00:00.000Z", &ids, None, &[], None).unwrap()["delegate"], json!(null));
+}
+
+// A story is Tolkster's to reap only while the agent is among its owners, and ended only at
+// its completion's time; starting work moves it from before started, or back from review.
+#[test]
+fn a_storys_end_and_start_go_by_its_role() {
+    let install = install();
+    let story = |state: u64, owners: &[&str], completed: Option<&str>| -> Story {
+        serde_json::from_value(json!({ "id": 7, "app_url": "https://app/7", "workflow_state_id": state, "owner_ids": owners, "completed_at": completed })).unwrap()
+    };
+    assert_eq!(now(&story(400, &["agent"], None), &install), Some(IssueNow::Open));
+    assert_eq!(now(&story(600, &["agent"], Some("2026-12-07T05:00:00Z")), &install), Some(IssueNow::Completed("2026-12-07T05:00:00.000Z".into())));
+    assert_eq!(now(&story(600, &["agent"], None), &install), Some(IssueNow::Open));
+    assert_eq!(now(&story(600, &["owner-member"], Some("2026-12-07T05:00:00Z")), &install), None);
+    let moves: Vec<bool> = [Some(Role::Backlog), Some(Role::Unstarted), Some(Role::Review), Some(Role::Started), Some(Role::Completed), Some(Role::Canceled), None].into_iter().map(starts).collect();
+    assert_eq!(moves, [true, true, true, false, false, false, false]);
 }

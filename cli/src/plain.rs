@@ -236,9 +236,24 @@ impl TrackedId {
     pub fn linear_id(&self) -> Option<Id> {
         self.0.strip_prefix(LINEAR).and_then(Id::parse)
     }
+
+    // The ID its tracker knows the issue by: a Linear issue's ID, a story's number.
+    pub fn own_id(&self) -> Option<Id> {
+        self.0.strip_prefix(LINEAR).or_else(|| self.0.strip_prefix(SHORTCUT)).and_then(Id::parse)
+    }
+
+    // Its tracker: None for the triage machine's or the fleet's.
+    pub fn tracker(&self) -> Option<Tracker> {
+        if self.0.starts_with(LINEAR) {
+            Some(Tracker::Linear)
+        } else {
+            self.0.starts_with(SHORTCUT).then_some(Tracker::Shortcut)
+        }
+    }
 }
 
 const LINEAR: &str = "linear:";
+const SHORTCUT: &str = "shortcut:";
 
 impl WorktreeId {
     // `own`, as `host`'s Orca named it (None for this machine's), as Tolkster names it:

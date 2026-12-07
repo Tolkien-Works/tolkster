@@ -254,8 +254,8 @@ pub enum Order {
 pub struct Command {
     pub id: CommandId,
     pub kind: Kind,
-    // The issue's key as the Durable Object sent it, which a report names it by, and the
-    // Linear issue's ID it names.
+    // The issue's key as the Durable Object sent it, which a report names it by, and the ID
+    // its tracker knows it by: a Linear issue's ID, a story's number.
     pub issue: TrackedId,
     pub issue_id: Id,
     pub identifier: IssueKey,
@@ -348,11 +348,8 @@ fn envelope(value: &Value) -> Result<Command, String> {
         .ok_or_else(|| format!("{id}: a command without a plain identifier"))?;
     let version = value.get("version").and_then(Value::as_u64).ok_or_else(|| format!("{id}: a command without a version"))?;
     let urgent = value.get("urgent").and_then(Value::as_bool).unwrap_or(false);
-    // Only Linear's issues are worked: another tracker's command ends `failed`.
-    let (issue_id, order) = match own.map(Id::parse).unwrap_or_else(|| issue.linear_id()) {
-        Some(issue_id) => (issue_id, order(kind, value.get("args").unwrap_or(&Value::Null)).ok_or_else(|| format!("{id}: a {} command without its plain args", kind.name()))),
-        None => (Id::hex(0, 0), Err(format!("{id}: a command for {issue}, a tracker this CLI doesn't work"))),
-    };
+    let issue_id = own.map_or_else(|| issue.own_id(), Id::parse).ok_or_else(|| format!("{id}: a command without its issue's ID"))?;
+    let order = order(kind, value.get("args").unwrap_or(&Value::Null)).ok_or_else(|| format!("{id}: a {} command without its plain args", kind.name()));
     Ok(Command { id, kind, issue, issue_id, identifier, version, urgent, order, queued: queued(value.get("args").unwrap_or(&Value::Null)) })
 }
 

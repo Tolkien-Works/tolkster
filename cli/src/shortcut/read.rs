@@ -9,11 +9,11 @@ use ureq::Agent;
 
 use crate::error::Error;
 use crate::request::{Activity as Prompt, Issue, Session};
-use crate::sessions::Read;
+use crate::sessions::{IssueNow, Read};
 use crate::state::State;
 use crate::tracker::Kind;
 
-use super::{Activity, Install, Story, activities, comments, install, role_of, session, state_type, story, time};
+use super::{Activity, Install, Role, Story, activities, comments, install, role_of, session, state_type, story, time};
 
 // Who a member is to Tolkster: the owner, by the owner's ID, or the member as is.
 pub struct People<'a> {
@@ -43,9 +43,12 @@ pub fn issue(story: &Story, install: &Install) -> Issue {
         scale: None,
         labels: story.labels.iter().map(|l| l.name.clone()).collect(),
         created_at: story.created_at.as_deref().map(time).unwrap_or_default(),
+        // Shortcut keeps no history Tolkster reads: a story reads as one whose history aged
+        // out, so its read keeps who the delegation's own event said delegated it
+        // (command/read.rs, `aged`), never `unknown`, which the machine waits out.
         delegated: None,
         undelegated_at: None,
-        history_full: false,
+        history_full: true,
         created_delegated_by: None,
         canceled_at: None,
         completed_at: story.completed_at.as_deref().filter(|_| state_type.is_finished()).map(time),
@@ -85,14 +88,20 @@ pub fn as_session(read: &super::Session, story: Option<&Story>, activities: &[Ac
     }
 }
 
-// The session as `what` reads it, with Tolkster's records of it when `records` is given.
-pub fn read_session(agent: &Agent, id: &str, records: Option<&State>, what: Read, owner_id: &str) -> Result<Session, Error> {
+// The session, with the install: another agent app's is none of Tolkster's, whoever started
+// it, and refused.
+pub fn own_session(agent: &Agent, id: &str) -> Result<(super::Session, Install), Error> {
     let install = install(agent, None)?;
     let read = session(agent, id)?;
-    // Another agent app's session is none of Tolkster's, whoever started it.
     if read.agent_member_id != install.member_id {
         return Err(Error::Failed(format!("session {id} isn't mine")));
     }
+    Ok((read, install))
+}
+
+// The session as `what` reads it, with Tolkster's records of it when `records` is given.
+pub fn read_session(agent: &Agent, id: &str, records: Option<&State>, what: Read, owner_id: &str) -> Result<Session, Error> {
+    let (read, install) = own_session(agent, id)?;
     let story = read.story().map(|n| story(agent, &n.to_string())).transpose()?;
     let activities = if matches!(what, Read::Owner) { Vec::new() } else { activities(agent, id)? };
     let people = People { owner_member: install.owner_member_id.as_deref(), owner_id };
@@ -101,6 +110,20 @@ pub fn read_session(agent: &Agent, id: &str, records: Option<&State>, what: Read
         session.record = state.read(std::slice::from_ref(&session.id))?.remove(&session.id).flatten().unwrap_or_default();
     }
     Ok(session)
+}
+
+// What the story is to a reap (`sessions::tolksters_issues`): None unless the agent is among
+// its owners, as Shortcut lists no story's sessions. Its end is its completion's time, or a
+// cancelled one's last change, which only moves later, so a worktree is kept, never lost.
+pub fn now(story: &Story, install: &Install) -> Option<IssueNow> {
+    story.owner_ids.contains(&install.member_id).then(|| {
+        let at = |t: &Option<String>| t.as_deref().map(time);
+        match role_of(story, install) {
+            Some(Role::Completed) => at(&story.completed_at).map_or(IssueNow::Open, IssueNow::Completed),
+            Some(Role::Canceled) => at(&story.updated_at).map_or(IssueNow::Open, IssueNow::Cancelled),
+            _ => IssueNow::Open,
+        }
+    })
 }
 
 // The story as `issue show` and `start` print an issue: in the shape of Linear's answer, which

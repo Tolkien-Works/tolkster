@@ -14,7 +14,7 @@ use crate::health::Health;
 use crate::orca::{Cli, Orca};
 use crate::plain::IssueKey;
 use crate::reap::{KEPT, STEP_OPTIONS, Step, read_prs, reap, reap_here};
-use crate::sessions::tolksters_issues;
+use crate::live::tolksters_of;
 use crate::state::{Records, State};
 
 pub const OPTIONS: &[(&str, Kind)] = &[("dry-run", Kind::Boolean)];
@@ -29,7 +29,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let mut orca = Cli::paired(&mut run, &health).at_once(run_command);
     let worktrees = orca.worktrees()?;
     let (mut gh, mut branches) = (AppReader::new(agent, &|| {}), Branches::default());
-    let tolksters = |identifiers: &[IssueKey]| tolksters_issues(agent, identifiers, &owner_id);
+    let tolksters = |identifiers: &[IssueKey]| tolksters_of(agent, identifiers, &owner_id);
     // Each worktree removed has its worker record forgotten.
     let reaped = reap(&mut orca, &mut read_prs(&mut gh, &mut branches), &mut |id| state.forget_worker(id), &worktrees, tolksters, parsed.flag("dry-run"))?;
     for line in reaped.lines {
@@ -45,7 +45,7 @@ pub fn run_here(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let mut run = run_command;
     let (mut gh, mut branches) = (AppReader::new(agent, &|| {}), Branches::default());
     let health = Health::default();
-    let tolksters = |identifiers: &[IssueKey]| tolksters_issues(agent, identifiers, &owner_id);
+    let tolksters = |identifiers: &[IssueKey]| tolksters_of(agent, identifiers, &owner_id);
     let (lines, removed) = reap_here(&mut Cli::new(&mut run, &health).at_once(run_command), &step, &mut read_prs(&mut gh, &mut branches), tolksters)?;
     for line in lines {
         print(&line.to_string());
