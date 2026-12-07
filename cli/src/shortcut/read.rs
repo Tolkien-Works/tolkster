@@ -89,6 +89,10 @@ pub fn as_session(read: &super::Session, story: Option<&Story>, activities: &[Ac
 pub fn read_session(agent: &Agent, id: &str, records: Option<&State>, what: Read, owner_id: &str) -> Result<Session, Error> {
     let install = install(agent, None)?;
     let read = session(agent, id)?;
+    // Another agent app's session is none of Tolkster's, whoever started it.
+    if read.agent_member_id != install.member_id {
+        return Err(Error::Failed(format!("session {id} isn't mine")));
+    }
     let story = read.story().map(|n| story(agent, &n.to_string())).transpose()?;
     let activities = if matches!(what, Read::Owner) { Vec::new() } else { activities(agent, id)? };
     let people = People { owner_member: install.owner_member_id.as_deref(), owner_id };

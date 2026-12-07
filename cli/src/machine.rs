@@ -20,7 +20,7 @@ use crate::hosts::{Fleet, MAX_SLOTS};
 use crate::gateway::Failure;
 use crate::plain::split_repo;
 use crate::json::{non_empty, str};
-use crate::plain::{BranchName, CommandId, Id, IssueKey, TrackedId, Sha, Terminal, Time, WorktreeId, plain_host};
+use crate::plain::{BranchName, CommandId, Id, IssueKey, TrackedId, Sha, Terminal, Time, Tracker, WorktreeId, plain_host};
 // Defined in trace, the lower layer, which logs them.
 pub use crate::trace::{Answer as Outcome, Waiting};
 
@@ -689,9 +689,13 @@ pub fn landed(issue_id: &str, session_id: &str, head: &str) -> Option<Value> {
 }
 
 // A worker's own report that GitHub refused auto-merge on its PR as mergeable already, so the
-// machine merges it: the issue, the worker's session, and the PR.
-pub fn merge_asked(issue_id: &str, session_id: &str, pr: u64) -> Option<Value> {
-    let (issue_id, session_id) = (TrackedId::linear(&Id::parse(issue_id)?), Id::parse(session_id)?);
+// machine merges it: the issue, by its tracker's own ID, the worker's session, and the PR.
+pub fn merge_asked(tracker: Tracker, issue_id: &str, session_id: &str, pr: u64) -> Option<Value> {
+    let issue_id = match tracker {
+        Tracker::Linear => TrackedId::linear(&Id::parse(issue_id)?),
+        Tracker::Shortcut => TrackedId::parse(&format!("shortcut:{issue_id}"))?,
+    };
+    let session_id = Id::parse(session_id)?;
     (pr > 0).then(|| json!({ "op": "report", "report": "mergeAsked", "issueId": issue_id, "sessionId": session_id, "pr": pr }))
 }
 

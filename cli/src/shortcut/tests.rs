@@ -26,6 +26,13 @@ fn install_reads_the_workers_answer() {
     assert_eq!(Install::parse(&json!({ "expiresAt": "2026-12-07T06:00:00.000Z", "slug": "acme", "memberId": "agent" })), None);
 }
 
+// The roles are the Worker's STATE_ROLES (src/worker/shortcut/events.ts), pinned in the contract.
+#[test]
+fn the_roles_are_the_workers() {
+    let names: Vec<&str> = Role::NAMED.iter().map(|(_, name)| *name).collect();
+    assert_eq!(json!(names), crate::state::tests::contract()["enums"]["shortcutStateRoles"]);
+}
+
 #[test]
 fn review_is_a_started_state() {
     assert_eq!(Role::Review.state_type(), StateType::Started);

@@ -15,6 +15,7 @@ use crate::error::Error;
 use crate::http::{retried, send_json, url_part};
 use crate::json::decode;
 use crate::linear::Reply;
+use crate::plain::Id;
 use crate::state::new_uuid;
 use crate::sync::lock;
 use crate::time::{instant, iso, now_iso, now_ms};
@@ -77,8 +78,9 @@ impl Role {
     }
 }
 
-// The install as the Worker hands it out (`/token`, `for: "shortcut"`).
-#[derive(Clone, Debug, PartialEq)]
+// The install as the Worker hands it out (`/token`, `for: "shortcut"`). Its `Debug` leaves
+// the token out, as every print must.
+#[derive(Clone, PartialEq)]
 pub struct Install {
     token: String,
     expires_ms: i64,
@@ -89,6 +91,12 @@ pub struct Install {
     pub owner_member_id: Option<String>,
     // Each mapped workflow state's ID and role, by ID.
     pub states: Vec<(u64, Role)>,
+}
+
+impl std::fmt::Debug for Install {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Install").field("slug", &self.slug).field("member_id", &self.member_id).field("owner_member_id", &self.owner_member_id).field("states", &self.states).finish_non_exhaustive()
+    }
 }
 
 impl Install {
@@ -126,15 +134,24 @@ pub fn install(agent: &Agent, refused: Option<&str>) -> Result<Install, Error> {
     Ok(install)
 }
 
+// Whether a call is sent again after a pause while Shortcut can't answer: a read, a keyed
+// activity and a versioned PATCH may be; a comment, which nothing dedupes, may not.
+#[derive(Clone, Copy, PartialEq)]
+enum Repeat {
+    Safe,
+    Once,
+}
+
 // One call: its status and JSON, Null for an empty body. Sent again with a fresh token once
-// Shortcut refuses one, and after a pause while it can't answer. `what` names it in an error.
-fn send(agent: &Agent, method: Method, path: &str, body: Option<&Value>, what: &str) -> Result<(u16, Value), Error> {
+// Shortcut refuses one, and, when `repeat` allows, after a pause while it can't answer. `what`
+// names it in an error.
+fn send(agent: &Agent, method: Method, path: &str, body: Option<&Value>, what: &str, repeat: Repeat) -> Result<(u16, Value), Error> {
     let body = body.map(Value::to_string);
     let mut refused: Option<String> = None;
     loop {
         let install = install(agent, refused.as_deref())?;
         let url = format!("{API}/{}{path}", url_part(&install.slug));
-        let (status, text) = retried(|| {
+        let once = || {
             let mut response = send_json(agent, method.clone(), &url, &install.token, &[], body.as_deref()).map_err(Error::from)?;
             let status = response.status().as_u16();
             let text = response.body_mut().read_to_string().map_err(Error::from)?;
@@ -142,7 +159,8 @@ fn send(agent: &Agent, method: Method, path: &str, body: Option<&Value>, what: &
                 429 | 500.. => Err(Error::Unavailable(format!("Shortcut couldn't answer for {what}: HTTP {status}"))),
                 _ => Ok((status, text)),
             }
-        })?;
+        };
+        let (status, text) = if repeat == Repeat::Safe { retried(once)? } else { once()? };
         if status == 401 {
             if refused.is_some() {
                 return Err(Error::Unauthorized(format!("Shortcut refused the install's token for {what}")));
@@ -157,7 +175,11 @@ fn send(agent: &Agent, method: Method, path: &str, body: Option<&Value>, what: &
 
 // A call that must succeed: its JSON.
 fn call(agent: &Agent, method: Method, path: &str, body: Option<&Value>, what: &str) -> Result<Value, Error> {
-    match send(agent, method, path, body, what)? {
+    call_with(agent, method, path, body, what, Repeat::Safe)
+}
+
+fn call_with(agent: &Agent, method: Method, path: &str, body: Option<&Value>, what: &str, repeat: Repeat) -> Result<Value, Error> {
+    match send(agent, method, path, body, what, repeat)? {
         (200..=299, value) => Ok(value),
         (status, _) => Err(refused(what, status)),
     }
@@ -259,27 +281,36 @@ pub struct Label {
     pub name: String,
 }
 
+// A session's path, from a plain ID alone, so a named session never leaves it.
+fn session_path(id: &str) -> Result<String, Error> {
+    Id::parse(id).map(|id| format!("/agent-sessions/{id}")).ok_or_else(|| Error::Usage(format!("{id} isn't a plain session ID")))
+}
+
 pub fn session(agent: &Agent, id: &str) -> Result<Session, Error> {
-    decode(call(agent, Method::GET, &format!("/agent-sessions/{}", url_part(id)), None, "agent session")?, "Shortcut's agent session")
+    decode(call(agent, Method::GET, &session_path(id)?, None, "agent session")?, "Shortcut's agent session")
 }
 
 // A session's activities are read a page at a time, at most this many pages.
 const PAGE: usize = 100;
-const PAGES: usize = 20;
+const PAGES: usize = 100;
 
-// The session's activities, oldest first: each page after the last one's sequence.
+// The session's activities, oldest first: each page after the last one's sequence. Shortcut
+// lists them only from the oldest, so a session past PAGES can't have its newest read, and
+// fails rather than hide the owner's newest prompt.
 pub fn activities(agent: &Agent, id: &str) -> Result<Vec<Activity>, Error> {
-    let mut all: Vec<Activity> = Vec::new();
+    let path = format!("{}/activities", session_path(id)?);
+    let (mut all, mut after) = (Vec::new(), 0);
     for _ in 0..PAGES {
-        let after = all.last().map_or(0, |a| a.sequence);
-        let page = listed(call(agent, Method::GET, &format!("/agent-sessions/{}/activities?after={after}&limit={PAGE}", url_part(id)), None, "the session's activities")?);
+        let page = listed(call(agent, Method::GET, &format!("{path}?after={after}&limit={PAGE}"), None, "the session's activities")?);
+        let newest = page.iter().filter_map(|a| a["sequence"].as_u64()).max().unwrap_or(after);
         let full = page.len() == PAGE;
         all.extend(page.into_iter().filter_map(|a| serde_json::from_value::<Activity>(a).ok()).filter(|a| a.sequence > after));
-        if !full || all.last().is_none_or(|a| a.sequence <= after) {
-            break;
+        if !full || newest <= after {
+            return Ok(all);
         }
+        after = newest;
     }
-    Ok(all)
+    Err(Error::Failed(format!("session {id} has more than {} activities, so its newest can't be read", PAGE * PAGES)))
 }
 
 // An activity's content as Shortcut takes it. It has no action, so an action is a thought
@@ -310,19 +341,23 @@ pub fn activity_body(input: &ActivityInput, turn: u64, key: &str) -> Value {
 }
 
 // Posted in the session's turn, with `input.id` as its idempotency key when given, so a run
-// again posts nothing more: Shortcut's time for it. A turn outdated between the read and the
-// post, by a prompt, is read again once.
+// again posts nothing more: Shortcut's time for it. A 409 in the turn still current is a key
+// Shortcut holds, posted, as the Worker counts it (src/worker/shortcut/token.ts); one whose
+// turn a prompt moved on between the read and the post is sent again once, in the new turn.
 pub fn post(agent: &Agent, input: &ActivityInput) -> Result<String, Error> {
     let key = input.id.clone().unwrap_or_else(new_uuid);
-    let path = format!("/agent-sessions/{}/activities", url_part(&input.session_id));
+    let path = format!("{}/activities", session_path(&input.session_id)?);
     let mut turn = session(agent, &input.session_id)?.turn;
     let mut again = true;
     loop {
-        match send(agent, Method::POST, &path, Some(&activity_body(input, turn, &key)), "the activity")? {
+        match send(agent, Method::POST, &path, Some(&activity_body(input, turn, &key)), "the activity", Repeat::Safe)? {
             (200..=299, created) => return Ok(created["created_at"].as_str().map_or_else(now_iso, time)),
-            (409, _) if again => {
+            (409, _) => {
                 let now = session(agent, &input.session_id)?.turn;
                 if now == turn {
+                    return Ok(now_iso());
+                }
+                if !again {
                     return Err(refused("the activity", 409));
                 }
                 (turn, again) = (now, false);
@@ -335,12 +370,12 @@ pub fn post(agent: &Agent, input: &ActivityInput) -> Result<String, Error> {
 // The session changed as `change` says from it as read, sent with its version, and read again
 // once when it changed between. Nothing when `change` says None.
 fn patch(agent: &Agent, id: &str, what: &str, change: impl Fn(&Session) -> Option<Value>) -> Result<(), Error> {
-    let path = format!("/agent-sessions/{}", url_part(id));
+    let path = session_path(id)?;
     for again in [true, false] {
         let session = session(agent, id)?;
         let Some(mut body) = change(&session) else { return Ok(()) };
         body["version"] = json!(session.version);
-        match send(agent, Method::PATCH, &path, Some(&body), what)? {
+        match send(agent, Method::PATCH, &path, Some(&body), what, Repeat::Safe)? {
             (200..=299, _) => return Ok(()),
             (409, _) if again => continue,
             (status, _) => return Err(refused(what, status)),
@@ -391,7 +426,7 @@ pub fn comment(agent: &Agent, id: &str, parent: Option<&str>, body: &str, key: O
     if let Some(key) = key {
         input["external_id"] = json!(key);
     }
-    let created = call(agent, Method::POST, &format!("{}/comments", story_path(id)?), Some(&input), "the comment")?;
+    let created = call_with(agent, Method::POST, &format!("{}/comments", story_path(id)?), Some(&input), "the comment", Repeat::Once)?;
     let id = match &created["id"] {
         Value::Number(n) => n.to_string(),
         other => other.as_str().unwrap_or_default().to_string(),

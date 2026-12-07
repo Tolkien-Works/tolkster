@@ -31,6 +31,10 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         return Err(Error::Usage("issue show needs an issue's ID".into()));
     }
     let (comments, children, attachments, images) = (parsed.flag("comments"), parsed.flag("children"), parsed.flag("attachments"), parsed.flag("images"));
+    // Images are Linear's uploads, fetched on its token: never for a story's text to name.
+    if images && ids.iter().any(|id| story_of(id).is_some()) {
+        return Err(Error::Usage("--images is for Linear issues: a story's images aren't fetched".into()));
+    }
     let show = Show::new(comments, children, attachments);
     let mut reads = at_once(ids.iter().map(|id| {
         let show = &show;
