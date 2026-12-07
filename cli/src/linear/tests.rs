@@ -1,5 +1,18 @@
 use super::*;
 
+// A rejected token is tried again twice at most, as neither of them was minted; any other
+// failure ends the call at once.
+#[test]
+fn a_rejected_token_is_retried_twice_at_most() {
+    let rejected = || Err::<(), Error>(Error::Unauthorized("rejected".into()));
+    let mut tries = Tries::default();
+    assert!(tries.answer("t1".into(), rejected()).is_none());
+    assert!(tries.answer("t2".into(), rejected()).is_none());
+    assert!(matches!(tries.answer("t3".into(), rejected()), Some(Err(Error::Unauthorized(_)))));
+    let failed = Tries::default().answer("t1".into(), Err::<(), Error>(Error::Failed("no".into())));
+    assert!(matches!(failed, Some(Err(Error::Failed(_)))));
+}
+
 #[test]
 fn scopes_match_the_typescript_worker() {
     let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/shared/linear.ts")).unwrap();

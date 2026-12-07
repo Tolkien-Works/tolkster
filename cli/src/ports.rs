@@ -1,4 +1,4 @@
-// The edges a command acts through (command.rs, executor.rs): Linear (`Linear`), Orca
+// The edges a command acts through (command.rs, executor.rs): the tracker (`Tracker`), Orca
 // (`orca::Orca`), Tolkster's records (`state::Records`), GitHub (`github::Reader`) and the
 // recipe machines `listen` makes (`Machines`), with what `listen` keeps from command to command
 // (runtime::Shared), and the watcher, which waits on each turn or triage terminal a command opens.
@@ -6,10 +6,12 @@
 // fakes (ports/fake.rs), with no network, Orca or Durable Object. Each answers with typed facts,
 // so no code past this edge reads Linear's or Orca's JSON by pointer, and takes each ID as
 // its plain type (plain.rs). The traits and their facts sit below the workflows that act through
-// them, and the live ones above. A worker's setup (setup.rs) reads Linear through `Linear` too;
-// other subcommands, and `listen`'s work off the command lanes, act on the agent instead,
-// faking only the seam one decision needs (`context::Comments`, `offline::Issues`), as no
-// command reaches it.
+// them, and the live ones above. A worker's setup (setup.rs) reads the tracker through `Tracker`
+// too. What any command does there as the app, posting and writing, goes through `Calls`;
+// the reads only one subcommand makes stay in `sessions/`, and `listen`'s work off the command
+// lanes fakes only the seam one decision needs (`context::Comments`, `offline::Issues`). Linear
+// is each tracker trait's one implementation (live.rs), and its own setup (`setup`, `init`,
+// `doctor`) reads Linear directly.
 //
 // The checks on what a command may act on (a session, comment, thread or worktree of its own
 // issue) stay with the command: no port makes one, or skips one.
@@ -17,18 +19,21 @@
 use crate::error::Error;
 use crate::estimates::Scale;
 use crate::github::Reader;
-use crate::linear::{ActivityInput, Ref, StateType};
+use serde_json::Value;
+
+use crate::issue_state::{Review, WorkflowState};
+use crate::linear::{ActivityInput, CreatedIssue, IssueRef, PlanInput, Ref, Relation, Reply, StateType};
 use crate::orca::Orca;
 use crate::plain::{CommandId, Id, IssueKey, Time};
 use crate::config::repo_map::Place;
 use crate::request::{Issue, Session, Thread};
 use crate::runtime::Shared;
-use crate::sessions::{ClosedRead, CommentRead, CommentSession, Tolksters};
-use crate::state::Records;
+use crate::sessions::{ClosedRead, CommentRead, CommentSession, Read, Tolksters};
+use crate::state::{Records, State};
 use crate::trace::Declined;
 
 pub struct Ports<'p> {
-    pub linear: &'p dyn Linear,
+    pub tracker: &'p dyn Tracker,
     pub records: &'p dyn Records,
     pub orca: &'p mut dyn Orca,
     pub github: &'p mut dyn Reader,
@@ -68,8 +73,75 @@ pub trait Machines {
     fn retire(&self, name: &str, reaped: &mut Reaped) -> Result<bool, Error>;
 }
 
-// What a command reads from Linear and posts there.
-pub trait Linear {
+// What any command does on its tracker as the app, on the app's token alone: its activities,
+// plan and links on a session, comments, issues, relations, labels, uploads and the state
+// moves. Each is `#[track_caller]`, so its call is logged under the module that made it
+// (`linear::cost::site`). IDs are the tracker's own, unqualified.
+pub trait Calls {
+    // Posted on its session: the tracker's time for it, which state.rs keeps.
+    #[track_caller]
+    fn post(&self, input: &ActivityInput) -> Result<String, Error>;
+    // Posted in their order, in one request.
+    #[track_caller]
+    fn post_all(&self, inputs: &[&ActivityInput]) -> Result<(), Error>;
+    // Whether the tracker holds each activity with these IDs, in one read.
+    #[track_caller]
+    fn activities_held(&self, ids: &[String]) -> Result<Vec<bool>, Error>;
+    // Whether it holds the comment with this ID.
+    #[track_caller]
+    fn comment_held(&self, id: &str) -> Result<bool, Error>;
+    #[track_caller]
+    fn set_plan(&self, input: &PlanInput) -> Result<(), Error>;
+    // An external link on the session, e.g. the PR.
+    #[track_caller]
+    fn add_link(&self, session_id: &str, label: &str, url: &str) -> Result<(), Error>;
+    // The session as `what` reads it, with Tolkster's records of it when `records` is given
+    // (`sessions::read`).
+    #[track_caller]
+    fn session(&self, session_id: &str, records: Option<&State>, what: Read) -> Result<Session, Error>;
+    // Posted as the app's comment on the issue, in the thread of `parent` when there is one,
+    // with `id` when given, which the tracker refuses once it has it.
+    #[track_caller]
+    fn comment(&self, issue_id: &str, parent: Option<&str>, body: &str, id: Option<&str>) -> Result<Reply, Error>;
+    // The body of the app's own comment replaced.
+    #[track_caller]
+    fn edit_comment(&self, comment_id: &str, body: &str) -> Result<(), Error>;
+    // The issue by its ID or identifier.
+    #[track_caller]
+    fn issue_ref(&self, id: &str) -> Result<IssueRef, Error>;
+    #[track_caller]
+    fn create_issue(&self, input: Value) -> Result<CreatedIssue, Error>;
+    #[track_caller]
+    fn update_issue(&self, issue_id: &str, input: Value) -> Result<(), Error>;
+    // Issue `a` related to `b`: `Relation::BlockedBy` is "a is blocked by b".
+    #[track_caller]
+    fn relate(&self, relation: Relation, a: &str, b: &str) -> Result<(), Error>;
+    #[track_caller]
+    fn unrelate(&self, relation_id: &str) -> Result<(), Error>;
+    // A label named `name`, on the team `team_id` or the workspace's; a group when `group`, else
+    // a child of `parent_id` when given. Its ID.
+    #[track_caller]
+    fn create_label(&self, name: &str, team_id: Option<&str>, group: bool, parent_id: Option<&str>) -> Result<String, Error>;
+    // An upload's content type and bytes, at most `max_bytes` of them. Only the tracker's own
+    // upload host is sent the token.
+    #[track_caller]
+    fn download(&self, url: &str, max_bytes: u64) -> Result<(String, Vec<u8>), Error>;
+    // Moved to its team's review state, if it is before it (`issue_state::in_review`).
+    #[track_caller]
+    fn in_review(&self, issue_id: &str) -> Result<Review, Error>;
+    // Moved to its team's first completed state, if it isn't finished: whether it moved
+    // (`issue_state::complete_issue`).
+    #[track_caller]
+    fn complete(&self, issue_id: &str) -> Result<bool, Error>;
+    // Updated as `decide` says from its state as read just before, or left when it says None:
+    // whether it was updated (`issue_state::guarded_update`).
+    #[track_caller]
+    fn guarded_update(&self, issue_id: &str, decide: &mut dyn FnMut(&WorkflowState) -> Result<Option<Value>, Error>) -> Result<bool, Error>;
+}
+
+// What `listen`'s commands, and a worker's setup, read from the tracker and post there, with
+// the owner and Tolkster's records.
+pub trait Tracker {
     // The session as Linear has it now, with its issue, and no prompts or record.
     fn session(&self, session_id: &Id) -> Result<Session, Error>;
     // `session` with Tolkster's record of its conversation.

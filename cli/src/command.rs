@@ -87,7 +87,7 @@ pub fn carry_out(agent: &Agent, shared: &Arc<Shared>, command: &Command, beat: &
 fn run(rt: &Runtime, command: &Command, order: &Order, beat: &dyn Fn(), seen: usize) -> Result<Finished, Error> {
     let mut shell = beating(beat);
     let linear = LinearApp { agent: rt.agent, state: &rt.state, owner_id: &rt.config.owner.id, started: &rt.shared.started };
-    let mut ports = Ports { linear: &linear, records: &rt.state, orca: &mut orca::Cli::paired(&mut shell, &rt.shared.health).at_once(run_command).waiting(), github: &mut AppReader::new(rt.agent, beat), machines: &Recipes { agent: rt.agent, shared: rt.shared, seen, beat }, shared: rt.shared, watch: &watch_terminal };
+    let mut ports = Ports { tracker: &linear, records: &rt.state, orca: &mut orca::Cli::paired(&mut shell, &rt.shared.health).at_once(run_command).waiting(), github: &mut AppReader::new(rt.agent, beat), machines: &Recipes { agent: rt.agent, shared: rt.shared, seen, beat }, shared: rt.shared, watch: &watch_terminal };
     carry(&rt.config, &mut ports, command, order, beat)
 }
 
@@ -176,7 +176,7 @@ fn carried(config: &Config, ports: &mut Ports, command: &Command, order: &Order,
             if !thread {
                 session_on_issue(ports, command, session_id)?;
             }
-            let (kind, body) = notice_text(*notice, &ports.linear.identifiers(blockers)?, *pr, *rounds);
+            let (kind, body) = notice_text(*notice, &ports.tracker.identifiers(blockers)?, *pr, *rounds);
             let stalled = (*notice == Notice::Stalled).then_some(through.as_deref()).flatten();
             say(ports, command, session_id, *thread, stalled, kind, body)
         }
@@ -186,7 +186,7 @@ fn carried(config: &Config, ports: &mut Ports, command: &Command, order: &Order,
             // left as it is (`release_issue`).
             let delegations = ports.records.delegations(children)?;
             let ours = children.iter().filter(|child| delegations.get(child.as_str()).is_some_and(|d| d.parent_issue_id == command.issue));
-            let failures: Vec<Error> = ours.filter_map(|child| ports.linear.release_issue(child).err()).collect();
+            let failures: Vec<Error> = ours.filter_map(|child| ports.tracker.release_issue(child).err()).collect();
             match failures.into_iter().next() {
                 Some(error) => Err(error),
                 None => Ok(Finished::ok(json!({}))),
@@ -230,7 +230,7 @@ fn say_queued(ports: &Ports, command: &Command) {
         return;
     }
     let blocked_by = if *waiting == Waiting::Blockers {
-        ports.linear.identifiers(blockers).unwrap_or_else(|_| {
+        ports.tracker.identifiers(blockers).unwrap_or_else(|_| {
             ports.shared.queued.forget(command.identifier.as_str());
             Vec::new()
         })
@@ -247,14 +247,14 @@ fn say_queued(ports: &Ports, command: &Command) {
 // watcher waits on (`watch_terminal`). An asked issue that can't be read is left to the queue,
 // unless Linear's budget is spent, which fails the start for the machine to send again.
 fn start_triage(config: &Config, ports: &mut Ports, issue_ids: &[Id], beat: &dyn Fn()) -> Result<Finished, Error> {
-    let queue = ports.linear.triage_queue()?;
+    let queue = ports.tracker.triage_queue()?;
     let viewer_id = &queue.viewer_id;
     let mut candidates: Vec<Candidate> = Vec::new();
     // Each asked issue a candidate came from, by its identifier, to say which still wait.
     let mut asked: Vec<(IssueKey, &Id)> = Vec::new();
     if !issue_ids.is_empty() {
         beat();
-        let read = match ports.linear.issues_closed(issue_ids) {
+        let read = match ports.tracker.issues_closed(issue_ids) {
             Ok(read) => read,
             Err(error) if error.rate_limited().is_some() => return Err(error),
             Err(error) => {
@@ -286,7 +286,7 @@ fn start_triage(config: &Config, ports: &mut Ports, issue_ids: &[Id], beat: &dyn
     let start = triage::Start { candidates: &candidates, batch, owner_name: &config.owner.name, briefs_dir: &config.briefs_dir, repos: &config.repos };
     // Whether a candidate was filed in Triage, by its history, read as the batch reaches it:
     // one read takes the next few candidates' too, as many as the batch could still take.
-    let (linear, window) = (ports.linear, batch.clamp(1, HISTORIES_PER_READ));
+    let (linear, window) = (ports.tracker, batch.clamp(1, HISTORIES_PER_READ));
     let mut known: HashMap<IssueKey, bool> = HashMap::new();
     let mut filed = |candidate: &Candidate| {
         if let Some(filed) = known.get(&candidate.identifier) {
@@ -322,7 +322,7 @@ fn session_json(opened: &Opened) -> Value {
 
 // The session `session_id`, read from Linear, is on the command's issue.
 fn session_on_issue(ports: &Ports, command: &Command, session_id: &Id) -> Result<(), Error> {
-    on_issue(command, ports.linear.session_issue(session_id)?.as_deref())
+    on_issue(command, ports.tracker.session_issue(session_id)?.as_deref())
 }
 
 // A turn in a note's thread, whose root is `root` (converse.rs, `thread_turn`), on the replies
@@ -348,7 +348,7 @@ fn thread_turn(config: &Config, ports: &mut Ports, command: &Command, root: &Id,
 // The thread of Tolkster's comment `root`, read again: None when it is no note's thread on
 // the command's issue, which the command then leaves alone.
 fn thread_on_issue(ports: &Ports, command: &Command, root: &Id) -> Result<Option<Thread>, Error> {
-    Ok(ports.linear.thread(root)?.ok().filter(|thread| thread.issue_id == command.issue_id))
+    Ok(ports.tracker.thread(root)?.ok().filter(|thread| thread.issue_id == command.issue_id))
 }
 
 // A session, comment or worktree a command names must be on its own issue: one on another is a

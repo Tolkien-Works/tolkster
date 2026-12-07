@@ -238,8 +238,8 @@ pub fn start(start: &Start, orca: &mut dyn Orca, write: &mut dyn FnMut(&std::pat
 // its context session (`start`), deciding from that read whether it still applies; the
 // context's claim makes a second one start nothing.
 pub fn context_for(config: &Config, ports: &mut Ports, issue_id: &Id, beat: &dyn Fn()) -> Result<Context, Error> {
-    let ClosedRead { viewer, issue } = ports.linear.closed(issue_id)?;
-    let linear = ports.linear;
+    let ClosedRead { viewer, issue } = ports.tracker.closed(issue_id)?;
+    let linear = ports.tracker;
     let identifier = IssueKey::parse(&issue.identifier).ok_or_else(|| Error::Failed("the issue's identifier isn't plain".into()))?;
     // As sessions::tolksters_issues decides it: delegated to Tolkster, or with a session the
     // owner started.

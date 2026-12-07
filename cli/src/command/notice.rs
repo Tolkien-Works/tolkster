@@ -36,13 +36,13 @@ pub(super) fn say(ports: &Ports, command: &Command, session_id: &Id, thread: boo
 // comment ID `say` describes.
 fn reply(ports: &Ports, command: &Command, session_id: &Id, thread: &Thread, stalled: Option<&str>, body: String) -> Result<Finished, Error> {
     let key = stalled.map_or_else(|| post_key(command), |through| answer_key(&thread.root, through));
-    ports.linear.reply_once(&command.issue_id, session_id, &body, &key)?;
+    ports.tracker.reply_once(&command.issue_id, session_id, &body, &key)?;
     Ok(Finished::ok(json!({})))
 }
 
 // Its activity ID is made from the command's, so a command run again doesn't say it twice.
 pub(super) fn post(ports: &Ports, command: &Command, session_id: &str, kind: ActivityType, body: String) -> Result<Finished, Error> {
-    ports.linear.post_once(&post_key(command), ActivityInput::text(session_id, kind, &body, false))?;
+    ports.tracker.post_once(&post_key(command), ActivityInput::text(session_id, kind, &body, false))?;
     Ok(Finished::ok(json!({})))
 }
 

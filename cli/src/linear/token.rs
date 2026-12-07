@@ -84,12 +84,39 @@ static HELD: Mutex<Option<AppToken>> = Mutex::new(None);
 // Runs `call` with a usable token, and again with another if Linear rejects it: it
 // revoked the token, as a rotated client secret does.
 pub fn with_token<T>(agent: &Agent, mut call: impl FnMut(&str) -> Result<T, Error>) -> Result<T, Error> {
-    let mut rejected = Vec::new();
+    let mut tries = Tries::default();
     loop {
-        let (token, minted) = token(agent, &rejected)?;
-        match call(&token) {
-            Err(Error::Unauthorized(_)) if retries(&rejected, minted) => rejected.push(token),
-            other => return other,
+        let token = tries.token(agent)?;
+        let answer = call(&token);
+        if let Some(answer) = tries.answer(token, answer) {
+            return answer;
+        }
+    }
+}
+
+// The tokens one call has tried, which `with_token` loops on, and `live::as_app!` in place of
+// a closure, which would hide a `#[track_caller]` method's caller.
+#[derive(Default)]
+pub struct Tries {
+    rejected: Vec<String>,
+    minted: bool,
+}
+
+impl Tries {
+    pub fn token(&mut self, agent: &Agent) -> Result<String, Error> {
+        let (token, minted) = token(agent, &self.rejected)?;
+        self.minted = minted;
+        Ok(token)
+    }
+
+    // The call's answer under `token`, or None to try another as Linear rejected it.
+    pub fn answer<T>(&mut self, token: String, answer: Result<T, Error>) -> Option<Result<T, Error>> {
+        match answer {
+            Err(Error::Unauthorized(_)) if retries(&self.rejected, self.minted) => {
+                self.rejected.push(token);
+                None
+            }
+            other => Some(other),
         }
     }
 }

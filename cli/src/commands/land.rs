@@ -4,6 +4,8 @@
 use serde_json::json;
 use ureq::Agent;
 
+use crate::live::Linear;
+use crate::ports::Calls;
 use crate::args::{self, Kind, parse};
 use crate::cli::{logged, nothing_to_do, print_exit, read_body};
 use crate::commands::asker::trusted_session;
@@ -12,14 +14,13 @@ use crate::runtime::settings;
 use crate::error::Error;
 use crate::exec::{Run, run_command};
 use crate::git::{self, Push, Rebased};
-use crate::issue_state::complete_issue;
 use crate::machine;
 use crate::orca::{self, origin_repo};
 use crate::plain::{BranchName, IssueKey, Sha};
 use crate::config::repo_map::Land;
 use crate::sessions::manual_merge;
 use crate::state::State;
-use crate::linear::{add_session_link, with_token};
+use crate::linear::with_token;
 
 const S: Kind = Kind::String;
 pub const OPTIONS: &[(&str, Kind)] = &[("session", S), ("title", S), ("body-file", S)];
@@ -68,9 +69,9 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         Landing::Landed { sha, pushed } => (sha, pushed),
     };
     let url = format!("https://github.com/{repo}/commit/{sha}");
-    let done = logged(with_token(agent, |token| complete_issue(agent, token, &issue.id)), "the issue wasn't moved to Done").map_or("failed", |moved| if moved { "moved" } else { "unchanged" });
+    let done = logged(Linear(agent).complete(&issue.id), "the issue wasn't moved to Done").map_or("failed", |moved| if moved { "moved" } else { "unchanged" });
     let label = format!("Commit {}", crate::plain::short_sha(&sha));
-    let linked = logged(with_token(agent, |token| add_session_link(agent, token, session_id, &label, &url)), "the commit wasn't linked on the session").is_some();
+    let linked = logged(Linear(agent).add_link(session_id, &label, &url), "the commit wasn't linked on the session").is_some();
     // Every branch of the issue's: a worker continued on `<key>-2` was reset onto `<key>`'s.
     let (mut branches, listed) = logged(git::issue_branches(run, ".", &key), "origin's branches of the issue weren't listed").map_or((Vec::new(), false), |branches| (branches, true));
     if !branches.contains(&branch) {

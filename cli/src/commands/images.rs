@@ -18,7 +18,9 @@ use ureq::Agent;
 use crate::commands::show::at_once;
 use crate::error::Error;
 use crate::json::decode_ref;
-use crate::linear::{Nodes, UPLOADS, download, is_upload, is_url_char};
+use crate::linear::{Nodes, UPLOADS, is_upload, is_url_char};
+use crate::live::Linear;
+use crate::ports::Calls;
 use crate::plain::split_identifier;
 
 // At most this many files per issue, each at most this large.
@@ -82,7 +84,7 @@ pub fn fetch(agent: &Agent, issue: &Value) -> Result<Vec<Value>, Error> {
 }
 
 fn save(agent: &Agent, url: &str, dir: &Path) -> Result<PathBuf, &'static str> {
-    let (mime, bytes) = download(agent, url, MAX_BYTES).map_err(|error| {
+    let (mime, bytes) = Linear(agent).download(url, MAX_BYTES).map_err(|error| {
         eprintln!("{url}: {error}");
         "not fetched: see stderr"
     })?;

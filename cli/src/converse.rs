@@ -435,7 +435,7 @@ impl InThread {
 // warm one or this command's run before, is handed the request (`handed_over`) and answered
 // with, as a session's is (executor::turn).
 pub fn thread_turn(config: &Config, ports: &mut Ports, root: &Id, issue_id: &str, request: &Time, after: Option<&Time>, beat: &dyn Fn()) -> Result<InThread, Error> {
-    let thread = match ports.linear.thread(root)? {
+    let thread = match ports.tracker.thread(root)? {
         Ok(thread) => thread,
         Err(why) => return Ok(InThread::Unanswered(why)),
     };
@@ -462,7 +462,7 @@ pub fn thread_turn(config: &Config, ports: &mut Ports, root: &Id, issue_id: &str
     let Some((repo_id, repo)) = find_repo(&ports.orca.repos(None)?, config.repos.repo_for(&thread.place)) else {
         // Said once, as the request's answer (post::answer_key), so its `stalled` says nothing
         // more. The next reply, once a repo is mapped, is answered.
-        let posted = ports.linear.reply_once(&thread.issue_id, root, voice::NO_REPO, &answer_key(root, request))?;
+        let posted = ports.tracker.reply_once(&thread.issue_id, root, voice::NO_REPO, &answer_key(root, request))?;
         return Ok(InThread::NoRepo(posted));
     };
     let (handle, behind) = open_thread_turn(config, ports, &thread, &repo, &repo_id, request, after, before.as_ref(), &terminals)?;

@@ -9,7 +9,9 @@ use crate::commands::asker::{Asker, SESSION_OPTION};
 use crate::context::{COMMENT_HOLD, Comments, Wrote, may_comment, parse_closed, write_comment};
 use crate::error::Error;
 use crate::plain::{Id, IssueKey, Time};
-use crate::linear::{create_comment, update_comment, with_token};
+use crate::linear::with_token;
+use crate::live::Linear;
+use crate::ports::Calls;
 use crate::machine::{Reader, worker_answered};
 use crate::post::{answer_key, reply_once};
 use crate::state::{State, derived_uuid, new_token, thread_request};
@@ -54,7 +56,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         let asker = Asker::parse(&parsed)?;
         with_token(agent, |token| {
             asker.trusted(agent, token, &owner)?;
-            create_comment(agent, token, &issue_ref(agent, token, id)?.id, None, &body, None).map(|_| ())
+            Linear(agent).comment(&issue_ref(agent, token, id)?.id, None, &body, None).map(|_| ())
         })?;
         return Ok(0);
     };
@@ -68,7 +70,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let mut waited = Duration::ZERO;
     loop {
         let closed = parse_closed(&read_closed(agent, closed)?.issue)?;
-        let found = with_token(agent, |token| issue_ref(agent, token, id))?;
+        let found = Linear(agent).issue_ref(id)?;
         let target = IssueKey::parse(&found.identifier).ok_or_else(|| Error::Failed("the issue's identifier isn't plain".into()))?;
         let (target_id, target) = (Id::parse(&found.id).ok_or_else(|| Error::Failed("the issue's ID isn't plain".into()))?, target.canonical());
         may_comment(&closed, &target).map_err(Error::Failed)?;
@@ -103,17 +105,15 @@ fn thread_on(agent: &Agent, id: &str, root: &str, owner: &str) -> Result<Thread,
 
 const BUSY_WAIT: Duration = Duration::from_secs(10);
 
-struct Linear<'a>(&'a Agent);
-
 impl Comments for Linear<'_> {
     fn on_issue(&self, issue_id: &Id, comment_id: &Id) -> Result<bool, Error> {
         comment_on_issue(self.0, issue_id, comment_id)
     }
     fn create(&self, issue_id: &Id, comment_id: &Id, body: &str) -> Result<(), Error> {
-        with_token(self.0, |token| create_comment(self.0, token, issue_id, None, body, Some(comment_id))).map(|_| ())
+        Calls::comment(self, issue_id, None, body, Some(comment_id)).map(|_| ())
     }
     fn update(&self, comment_id: &Id, body: &str) -> Result<(), Error> {
-        with_token(self.0, |token| update_comment(self.0, token, comment_id, body))
+        self.edit_comment(comment_id, body)
     }
 }
 
@@ -131,14 +131,14 @@ fn reply(agent: &Agent, id: &str, root: &str, parsed: &args::Parsed, body: &str,
     }
     let thread = thread_on(agent, id, root, owner)?;
     let Some((own, request)) = turn else {
-        with_token(agent, |token| create_comment(agent, token, &thread.issue_id, Some(root), body, None))?;
+        Linear(agent).comment(&thread.issue_id, Some(root), body, None)?;
         return Ok(0);
     };
     if own != root {
         return Err(Error::Usage(format!("a reply's turn answers only in its own thread: {own}")));
     }
     let request = thread_request(agent, files, root, request)?;
-    let Some(posted) = reply_once(agent, &thread.issue_id, root, body, &answer_key(&thread.root, &request))? else {
+    let Some(posted) = reply_once(&Linear(agent), &thread.issue_id, root, body, &answer_key(&thread.root, &request))? else {
         return nothing_to_do(&format!("{}: this turn has already answered in the thread of {root}", thread.identifier));
     };
     let state = State::open(agent, files)?;

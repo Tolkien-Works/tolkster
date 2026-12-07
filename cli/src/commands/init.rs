@@ -22,7 +22,9 @@ use crate::commands::repo::{Change, all_edited, max_rounds, merge, refuse_own_ag
 use crate::config::{self, files, worker_url};
 use crate::error::{Context, Error};
 use crate::request::{MANUAL_MERGE_LABEL, PLAN_FIRST_LABEL};
-use crate::linear::{create_label, install_url, with_token};
+use crate::linear::install_url;
+use crate::live::Linear;
+use crate::ports::Calls;
 use crate::offline::{self, GROUP, Group, HOST_OFFLINE};
 use crate::orca::{Repo, find_repo, repos};
 use crate::config::repo_map::{Entry, Place, RepoMap};
@@ -242,7 +244,7 @@ struct App<'a>(&'a Agent);
 
 impl Labels for App<'_> {
     fn create(&mut self, name: &str, team_id: Option<&str>, group: bool, parent_id: Option<&str>) -> Result<String, Error> {
-        with_token(self.0, |token| create_label(self.0, token, name, team_id, group, parent_id))
+        Linear(self.0).create_label(name, team_id, group, parent_id)
     }
 }
 

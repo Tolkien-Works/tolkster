@@ -24,7 +24,7 @@ use crate::machine::Resume;
 use crate::orca::origin_repo;
 use crate::plain::{CommandLine, Id, IssueKey, Line, RepoName, Sha, Time};
 use crate::prebuilt;
-use crate::ports::Linear;
+use crate::ports::Tracker;
 use crate::config::repo_map::Land;
 use crate::request::{Issue, triaged_children, unfinished_children};
 use crate::review::{self, Round};
@@ -231,7 +231,7 @@ fn plain_repo(repo: &RepoName) -> bool {
 // and `trust_file` the harness's own file where a folder's trust is kept (harness::trust).
 pub struct Host<'h> {
     pub config: &'h Config,
-    pub linear: &'h dyn Linear,
+    pub tracker: &'h dyn Tracker,
     pub records: &'h dyn Records,
     pub github: &'h mut dyn Reader,
     pub run: &'h mut Run<'h>,
@@ -348,13 +348,13 @@ fn own_worktree(host: &Host, identifier: &IssueKey, session_id: Option<&Id>) -> 
 fn start(host: &mut Host, worker: &Worker, taken: impl Fn(&Launch, &crate::request::Issue) -> Taken, problems: &mut Vec<String>) -> Result<Line, Error> {
     let (session_id, identifier) = (&worker.session_id, &worker.identifier);
     let (Some(repo), Some(launch)) = (worker.repo.as_ref(), worker.launch.as_ref()) else { return Err(Error::Usage("a start needs --repo, --model and --effort".into())) };
-    let session = host.linear.session(session_id)?;
+    let session = host.tracker.session(session_id)?;
     let issue = session.issue.as_ref().filter(|issue| issue.identifier.eq_ignore_ascii_case(identifier)).ok_or_else(|| Error::Failed(format!("session {session_id} isn't on {identifier}")))?;
     // The branch Orca made: the one the start's result names, and so the one its PR's events map by,
     // which it leaves unsaid past 200 characters (`executor::started`). A start without one fails.
     let branch_name = &git::current_branch(host.run, host.dir)?.filter(|branch| branch.len() <= 200).ok_or_else(|| Error::Failed(format!("{} has no plain branch checked out", host.dir)))?;
     let taken = taken(launch, issue);
-    let baseline = baseline(&issue.created_at, &Id::parse(&issue.id).ok_or_else(|| Error::Failed("the issue's ID isn't plain".into())).and_then(|id| host.linear.description_edits(&id)).unwrap_or_else(|error| {
+    let baseline = baseline(&issue.created_at, &Id::parse(&issue.id).ok_or_else(|| Error::Failed("the issue's ID isn't plain".into())).and_then(|id| host.tracker.description_edits(&id)).unwrap_or_else(|error| {
         problems.push(format!("{identifier}'s history wasn't read, so its baseline is its creation: {error}"));
         Vec::new()
     }));

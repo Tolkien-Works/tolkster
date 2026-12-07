@@ -104,7 +104,7 @@ fn set_up_in(root: &Path, dir: &Path, linear: &fake::Linear, worker: &Worker) ->
     let mut github = FakeReader::new(|_, _| Err(Error::Failed("GitHub isn't there".into())));
     let mut run = run_command;
     let records = std::rc::Rc::clone(&linear.records);
-    let mut host = Host { config: &config, linear, records: &*records, github: &mut github, run: &mut run, dir: &dir.display().to_string(), trust_file: &root.join(".claude.json") };
+    let mut host = Host { config: &config, tracker: linear, records: &*records, github: &mut github, run: &mut run, dir: &dir.display().to_string(), trust_file: &root.join(".claude.json") };
     set_up(&mut host, worker)
 }
 

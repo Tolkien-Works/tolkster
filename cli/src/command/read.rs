@@ -16,7 +16,7 @@ use crate::config::Config;
 // `IssueRead` has them (src/worker/machine/types.ts), at the issue's `updatedAt`: IDs, enums
 // and times, never its text.
 pub(super) fn read_issue(config: &Config, ports: &mut Ports, command: &Command) -> Result<Finished, Error> {
-    let IssueFacts { issue, updated_at, sessions, viewer_id } = ports.linear.issue(&command.identifier)?;
+    let IssueFacts { issue, updated_at, sessions, viewer_id } = ports.tracker.issue(&command.identifier)?;
     if issue.id != command.issue_id {
         return Err(Error::Failed(format!("{}: read as another issue", command.identifier)));
     }
@@ -35,7 +35,7 @@ pub(super) fn read_issue(config: &Config, ports: &mut Ports, command: &Command) 
 
 pub(super) fn read_comment(ports: &mut Ports, command: &Command, comment_id: &Id) -> Result<Finished, Error> {
     // A gone comment's issue isn't read: the machine reads its state only for a plain one.
-    let Some(comment) = ports.linear.comment(comment_id)? else {
+    let Some(comment) = ports.tracker.comment(comment_id)? else {
         return Ok(Finished::ok(json!({ "comment": { "kind": "gone", "newestOwnerAt": null, "state": "open" } })));
     };
     if comment.issue_id.as_deref() != Some(command.issue_id.as_str()) {

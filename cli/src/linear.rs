@@ -31,7 +31,7 @@ pub use plan::{PlanInput, PlanStep, steps};
 pub use release::create_release_pipeline;
 #[cfg(feature = "develop")]
 pub use release::sync_release;
-pub use token::with_token;
+pub use token::{Tries, with_token};
 
 const GRAPHQL_URL: &str = "https://api.linear.app/graphql";
 
