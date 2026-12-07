@@ -6,6 +6,9 @@ use crate::coauthor;
 use crate::config::files;
 use crate::error::Error;
 use crate::exec::run_command;
+use crate::live::{Shortcut, worker_tracker};
+use crate::plain::Tracker;
+use crate::ports::Calls;
 use crate::request::{Session, Thread};
 use crate::sessions::{self, Bodies, Read, load_delegations, thread_of};
 use crate::state::State;
@@ -128,10 +131,24 @@ pub fn session_issue(agent: &Agent, token: &str, session_id: &str, owner: &str) 
     trusted_session(agent, token, session_id, owner)?.issue.map(|i| i.id).ok_or_else(|| Error::Failed(format!("session {session_id} has no issue")))
 }
 
+// A story's session, read fresh, if the owner started it: a story is no sub-issue, so no
+// chain makes one the owner's.
+pub fn story_session(agent: &Agent, session_id: &str, owner: &str) -> Result<Session, Error> {
+    let session = Shortcut(agent).session(session_id, None, Read::Owner)?;
+    if !session.is_owners(owner) {
+        return Err(Error::Failed(format!("session {session_id} wasn't started by the owner: I change stories only when the owner asks")));
+    }
+    Ok(session)
+}
+
 // The session, read fresh, if it is the owner's (`Session::is_owners`): one they started,
 // or the session on a sub-issue Tolkster delegated to itself while the chain holds, for
 // which Tolkster's record of the delegation is read from its state.
 pub fn trusted_session(agent: &Agent, token: &str, session_id: &str, owner: &str) -> Result<Session, Error> {
+    // A worker on a story names the story's session (live::worker_tracker).
+    if worker_tracker() == Tracker::Shortcut {
+        return story_session(agent, session_id, owner);
+    }
     let mut session = sessions::read(agent, token, None, session_id, Read::Owner)?;
     if !session.is_owners(owner) && session.mention.is_none() && session.issue.as_ref().is_some_and(|i| i.parent.is_some()) {
         load_delegations(&State::open(agent, &files()?)?, std::slice::from_mut(&mut session))?;

@@ -2,15 +2,16 @@ use std::time::Duration;
 
 use ureq::Agent;
 
-use crate::args::{self, Kind, parse};
+use crate::args::{self, Kind, Parsed, parse};
 use crate::cli::{nothing_to_do, read_body, thread_turn};
 use crate::config::{Files, files, owner};
-use crate::commands::asker::{Asker, SESSION_OPTION};
+use crate::commands::asker::{Asker, SESSION_OPTION, story_session};
 use crate::context::{COMMENT_HOLD, Comments, Wrote, may_comment, parse_closed, write_comment};
 use crate::error::Error;
 use crate::plain::{Id, IssueKey, Time};
 use crate::linear::with_token;
-use crate::live::Linear;
+use crate::live::{Linear, Shortcut, story_of};
+use crate::shortcut;
 use crate::ports::Calls;
 use crate::machine::{Reader, worker_answered};
 use crate::post::{answer_key, reply_once};
@@ -44,6 +45,9 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     }
     let body = args::body(&parsed, "comment", read_body)?;
     let owner = owner(&files)?;
+    if let Some(story) = story_of(id) {
+        return comment_on_story(agent, &story, &parsed, &body, &owner);
+    }
     if parsed.string("closed").is_some() != parsed.string("seen").is_some() {
         return Err(usage());
     }
@@ -92,6 +96,20 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         eprintln!("{target}: {how} my context comment, for {}", closed.identifier);
         return Ok(0);
     }
+}
+
+// A comment on a story, from the owner's session or the owner's own agent, as on an issue. A
+// note's thread and a context comment are Linear's alone.
+fn comment_on_story(agent: &Agent, story: &IssueKey, parsed: &Parsed, body: &str, owner: &str) -> Result<u8, Error> {
+    if ["reply-to", "closed", "seen", "thread"].iter().any(|option| parsed.string(option).is_some()) {
+        return Err(Error::Usage("a Shortcut story takes only a plain comment: --reply-to, --closed and --thread are Linear's alone".into()));
+    }
+    if let Asker::Session(session_id) = Asker::parse(parsed)? {
+        story_session(agent, &session_id, owner)?;
+    }
+    let number = shortcut::story_number(story.as_str()).ok_or_else(|| Error::Usage(format!("{story} isn't a story's key")))?;
+    Shortcut(agent).comment(&number.to_string(), None, body, None)?;
+    Ok(0)
 }
 
 // The thread of `root`, which must be on issue `id`.

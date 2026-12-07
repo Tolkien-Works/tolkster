@@ -8,14 +8,13 @@ use crate::args::{Kind, parse};
 use crate::cli::read_body;
 use crate::error::Error;
 use crate::tracker::{PlanInput, steps};
-use crate::live::Linear;
-use crate::ports::Calls;
+use crate::live::calls;
 
 pub const OPTIONS: &[(&str, Kind)] = &[("file", Kind::String)];
 
 pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let input = parse_plan(argv, read_body)?;
-    Linear(agent).set_plan(&input)?;
+    calls(agent).set_plan(&input)?;
     Ok(0)
 }
 

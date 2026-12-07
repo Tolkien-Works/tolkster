@@ -11,8 +11,7 @@ use crate::config::{files, owner};
 use crate::error::Error;
 use crate::tracker::Review;
 use crate::linear::with_token;
-use crate::live::Linear;
-use crate::ports::Calls;
+use crate::live::calls;
 
 // `tolkster in-review <sessionId>`: prints {"review": "moved" | "unchanged" | "no review state"}.
 pub fn run_in_review(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
@@ -22,7 +21,7 @@ pub fn run_in_review(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     };
     let owner = owner(&files()?)?;
     let issue_id = with_token(agent, |token| session_issue(agent, token, session_id, &owner))?;
-    let review = Linear(agent).in_review(&issue_id)?;
+    let review = calls(agent).in_review(&issue_id)?;
     print_exit(&json!({ "review": review.as_str() }), 0)
 }
 
@@ -30,8 +29,8 @@ pub fn run_in_review(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
 // PR was linked on the session, and what became of the issue's state. Neither undoes the
 // PR, so a failure is reported, on stderr and as `false` or "failed", not raised.
 pub fn pr_opened(agent: &Agent, session_id: &str, issue_id: &str, number: u64, url: &str) -> (bool, &'static str) {
-    let linked = Linear(agent).add_link(session_id, &format!("PR #{number}"), url);
+    let linked = calls(agent).add_link(session_id, &format!("PR #{number}"), url);
     let linked = logged(linked, "the PR wasn't linked on the session").is_some();
-    let review = logged(Linear(agent).in_review(issue_id), "the issue wasn't moved to review").map_or("failed", Review::as_str);
+    let review = logged(calls(agent).in_review(issue_id), "the issue wasn't moved to review").map_or("failed", Review::as_str);
     (linked, review)
 }

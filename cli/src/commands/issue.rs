@@ -6,7 +6,7 @@ use ureq::Agent;
 
 use crate::args::{self, Kind, js_trim, parse};
 use crate::cli::{NOTHING_TO_DO, nothing_to_do, print_exit, print_json, read_body};
-use crate::commands::asker::{Asker, SESSION_OPTION, THREAD_OPTION};
+use crate::commands::asker::{Asker, SESSION_OPTION, THREAD_OPTION, story_session};
 use crate::config::{files, owner};
 use crate::request::{Issue, Session, natural_dedup};
 use crate::error::Error;
@@ -14,7 +14,8 @@ use crate::issue_state::{filing_target, in_order};
 use crate::issues;
 use crate::linear::{Ref, with_token};
 use crate::tracker::{IssueInput, IssueRef, Relation, StateType};
-use crate::live::Linear;
+use crate::live::{Linear, Shortcut, story_of};
+use crate::shortcut;
 use crate::ports::Calls;
 use crate::sessions::lookup::{ByDelegate, ChainTarget, FilingContext, MyWork, UpdateTarget};
 use crate::sessions::{lookup, workspace};
@@ -199,6 +200,12 @@ pub fn issue_update(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     if fields.is_empty() && state.is_none() && project.is_none() && added.is_empty() && removed.is_empty() && !delegate {
         return Err(Error::Usage("nothing to change: pass --title, --description-file, --priority, --estimate, --state, --project, --assignee, --add-label, --remove-label or --delegate".into()));
     }
+    if let Some(story) = story_of(id) {
+        if state.is_some() || project.is_some() || !added.is_empty() || !removed.is_empty() || delegate {
+            return Err(Error::Usage("a Shortcut story takes only --title, --description-file and --estimate: I move its state myself".into()));
+        }
+        return update_story(agent, &story, &asker, &owner, &fields);
+    }
     with_token(agent, |token| {
         // A thread's turn changes only the issue its thread is on.
         let (session, only) = match asker {
@@ -238,6 +245,20 @@ pub fn issue_update(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         let input = IssueInput { state: state_id, project: project_id, added_labels: added, removed_labels: removed, delegate: delegated_to, ..fields.clone() };
         Linear(agent).update_issue(&data.issue.id, &input)
     })?;
+    Ok(0)
+}
+
+// A story changed in the owner's session on it, never another story's.
+fn update_story(agent: &Agent, story: &IssueKey, asker: &Asker, owner: &str, fields: &IssueInput) -> Result<u8, Error> {
+    let Asker::Session(session_id) = asker else {
+        return Err(Error::Usage("a story changes only in the owner's session on it: pass --session <sessionId>".into()));
+    };
+    let number = shortcut::story_number(story.as_str()).ok_or_else(|| Error::Usage(format!("{story} isn't a story's key")))?.to_string();
+    let session = story_session(agent, session_id, owner)?;
+    if session.issue.as_ref().map(|issue| issue.id.as_str()) != Some(number.as_str()) {
+        return Err(Error::Failed(format!("session {session_id} isn't on {story}: I change only the story a session is on")));
+    }
+    Shortcut(agent).update_issue(&number, fields)?;
     Ok(0)
 }
 

@@ -16,7 +16,8 @@ use crate::request::{Message, Session, Thread};
 use crate::error::Error;
 use crate::machine::{Reader, worker_read};
 use crate::state::{Reading, State, thread_request};
-use crate::live::Linear;
+use crate::live::{Shortcut, calls, worker_tracker};
+use crate::plain::Tracker;
 use crate::ports::Calls;
 use crate::sessions::{Bodies, MESSAGES_ACTIVITIES, Read, lookup, thread_of};
 
@@ -100,7 +101,10 @@ pub fn own_reader(session_id: &str) -> Option<Reader> {
 // report, and one whose marked session's issue can't be read is none either.
 pub fn works_on(agent: &Agent, session: &Session) -> bool {
     let Some(marked) = coauthor::marked_session(&mut run_command, None) else { return false };
-    let issue_of_marked = || lookup::session_issue_id(agent, &marked).ok().flatten();
+    let issue_of_marked = || match worker_tracker() {
+        Tracker::Linear => lookup::session_issue_id(agent, &marked).ok().flatten(),
+        Tracker::Shortcut => Shortcut(agent).session(&marked, None, Read::Owner).ok().and_then(|s| s.issue).map(|i| i.id),
+    };
     same_issue(&marked, session, issue_of_marked)
 }
 
@@ -121,7 +125,7 @@ pub fn read(agent: &Agent, session_id: &str, after: Option<&str>, reader: Option
     let files = files()?;
     let owner = owner(&files)?;
     let state = State::open(agent, &files)?;
-    let session = Linear(agent).session(session_id, Some(&state), Read::Full { activities: MESSAGES_ACTIVITIES, bodies: Bodies::Read })?;
+    let session = calls(agent).session(session_id, Some(&state), Read::Full { activities: MESSAGES_ACTIVITIES, bodies: Bodies::Read })?;
     // Another issue's session is printed to a worker but reported as read by no one.
     let reader = reader.filter(|reader| *reader != Reader::Worker || works_on(agent, &session));
     // A reading that couldn't be had bounds nothing: the messages are all printed.
