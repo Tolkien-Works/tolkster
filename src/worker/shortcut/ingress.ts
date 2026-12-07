@@ -7,7 +7,7 @@ import { ownerRelay as relay } from "../relay.ts";
 import { type LinearEnv, ingestSession, PRESENCE_DEADLINE_MS } from "../linear/ingress.ts";
 import { AWAY, NO_ISSUE, NOT_OWNER } from "../linear/decide.ts";
 import { fromShortcutSession, shortcutTime, storyChanges } from "./events.ts";
-import { isKept, kept, oauth, postActivity, type ShortcutApp } from "./token.ts";
+import { CODE_MAX, isKept, kept, oauth, postActivity, type ShortcutApp } from "./token.ts";
 
 // Shortcut's ingress adapter, `/webhooks/shortcut`: it checks each delivery's signature, its
 // workspace and the owner, acknowledges the owner's session, and hands the relay ID-only
@@ -146,7 +146,7 @@ export async function installed(request: Request, url: URL, env: Env, trail: Fie
   if (request.method !== "GET") return refuse(trail, 405, "method", "Method not allowed");
   if (!configured(env)) return refuse(trail, 503, "not_configured", "Not configured");
   const code = url.searchParams.get("code");
-  if (!code || code.length > 512) return refuse(trail, 400, "no_code", "No code");
+  if (!code || code.length > CODE_MAX) return refuse(trail, 400, "no_code", "No code");
   let tokens;
   try {
     tokens = kept(await oauth(env, `${url.origin}${url.pathname}`).exchangeAuthorizationCode(code));

@@ -34,6 +34,10 @@ export function isKept(value: unknown): value is Kept {
 // A token is refreshed this long before it expires, so one handed out stays usable for a call.
 export const REFRESH_BEFORE_MS = 10 * 60 * 1000;
 
+// The longest authorization code the install takes. Shortcut's is an encrypted blob, past 800
+// characters in practice: the bound only keeps junk out of the exchange.
+export const CODE_MAX = 4096;
+
 export function oauth(env: ShortcutApp, redirectUri?: string): ShortcutOAuth {
   return new ShortcutOAuth({ clientId: env.SHORTCUT_CLIENT_ID ?? "", clientSecret: env.SHORTCUT_CLIENT_SECRET ?? "", ...(redirectUri ? { redirectUri } : {}) });
 }
