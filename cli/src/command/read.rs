@@ -20,7 +20,7 @@ pub(super) fn read_issue(config: &Config, ports: &mut Ports, command: &Command, 
     if issue.id != command.issue_id {
         return Err(Error::Failed(format!("{}: read as another issue", command.identifier)));
     }
-    let name = routed_repo(config, ports.tracker, &issue, session_id)?;
+    let name = routed_repo(config, &|id| ports.tracker.prompts(id), &issue, session_id)?;
     let repo = find_repo(&ports.orca.repos(None)?, name.as_deref()).map(|(id, _)| id);
     // Tolkster's record of its chain's delegation under the parent it has now, wanted only for a
     // sub-issue of Tolkster's that no history entry read says who delegated.

@@ -161,7 +161,7 @@ fn only_the_owners_reply_naming_a_choice_picks_a_storys_repo() {
     let picked = |activities: Vec<Activity>, on: &Issue, asked: &Issue| {
         let session = Session { issue: Some(on.clone()), ..session(activities) };
         let tracker = crate::ports::fake::Linear::with(vec![session]);
-        routed_repo(&config, &tracker, asked, Some(&Id::parse("s1").unwrap())).unwrap()
+        routed_repo(&config, &|id| crate::ports::Tracker::prompts(&tracker, id), asked, Some(&Id::parse("s1").unwrap())).unwrap()
     };
     let shared = story(&["v-dcm"]);
     assert_eq!(picked(vec![prompt(1, OWNER, " villages admin ")], &shared, &shared).as_deref(), Some("Villages Admin"));
@@ -171,7 +171,7 @@ fn only_the_owners_reply_naming_a_choice_picks_a_storys_repo() {
     assert_eq!(picked(vec![prompt(1, OWNER, "Villages"), prompt(2, OWNER, "villages admin")], &shared, &shared).as_deref(), Some("Villages Admin"));
     assert_eq!(picked(vec![prompt(1, OWNER, "the other one")], &shared, &shared), None);
     assert_eq!(picked(vec![prompt(1, OWNER, "Villages")], &Issue { id: "i2".into(), ..shared.clone() }, &shared), None);
-    assert_eq!(routed_repo(&config, &crate::ports::fake::Linear::default(), &shared, None).unwrap(), None);
+    assert_eq!(routed_repo(&config, &|_| panic!("no session is read"), &shared, None).unwrap(), None);
     // One repo: no session is read.
-    assert_eq!(routed_repo(&config, &crate::ports::fake::Linear::default(), &story(&["v-one"]), None).unwrap().as_deref(), Some("Villages"));
+    assert_eq!(routed_repo(&config, &|_| panic!("no session is read"), &story(&["v-one"]), None).unwrap().as_deref(), Some("Villages"));
 }

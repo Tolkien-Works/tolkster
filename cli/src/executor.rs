@@ -230,7 +230,7 @@ fn start_in(call: &mut Call, orchestrate: bool, named: Option<&WorktreeId>, gran
         Some(worktree) => named == Some(&worktree.id) && worktree.agents.is_empty() && record_of(call.ports.records, &worktree.id)?.is_some_and(|r| r.issue.eq_ignore_ascii_case(identifier)),
         None => true,
     };
-    let resolved = if may_start { find_repo(&call.ports.orca.repos(None)?, routed_repo(config, call.ports.tracker, issue, Some(session_id))?.as_deref()) } else { None };
+    let resolved = if may_start { find_repo(&call.ports.orca.repos(None)?, routed_repo(config, &|id| call.ports.tracker.prompts(id), issue, Some(session_id))?.as_deref()) } else { None };
     // An origin not read is no answer: the start that never began is tried again later.
     if let (Some(worktree), Some((repo_id, _))) = (&existing, &resolved)
         && worktree.host().is_some()

@@ -9,7 +9,6 @@ use crate::config::repo_map::Place;
 use crate::state::{Delegation, Record};
 use crate::config::Config;
 use crate::error::Error;
-use crate::ports::Tracker;
 
 // An issue with this label, ignoring case, is planned first; nothing else is.
 pub const PLAN_FIRST_LABEL: &str = "plan-first";
@@ -306,13 +305,13 @@ impl Thread {
 // whose values reach several (`RepoMap::choices`), the one the owner's newest prompt naming one
 // in `session_id` names, ignoring case, so a later "try again" keeps it: the request's session, read only then. The names come
 // from config and only the owner's reply picks among them; no other text, nor an agent, does.
-pub fn routed_repo(config: &Config, tracker: &dyn Tracker, issue: &Issue, session_id: Option<&Id>) -> Result<Option<String>, Error> {
+pub fn routed_repo(config: &Config, prompts: &dyn Fn(&Id) -> Result<Session, Error>, issue: &Issue, session_id: Option<&Id>) -> Result<Option<String>, Error> {
     let choices = config.repos.choices(&issue.place);
     if choices.is_empty() {
         return Ok(config.repos.repo_for(&issue.place).map(String::from));
     }
     let Some(session_id) = session_id else { return Ok(None) };
-    let session = tracker.prompts(session_id)?;
+    let session = prompts(session_id)?;
     if session.issue.as_ref().is_none_or(|i| i.id != issue.id) {
         return Ok(None);
     }
