@@ -34,7 +34,7 @@ pub(super) fn evaluate_pr(config: &Config, ports: &mut Ports, command: &Command,
         checked,
         feedback: newest_feedback_and_reviewers(&pr, &review.reviewers),
         copilot_wont_approve: review::copilot_wont_approve(&pr, checked),
-        manual_merge: ports.linear.manual_merge(&command.issue_id)?,
+        manual_merge: ports.tracker.manual_merge(&command.issue_id)?,
     };
     Ok(Finished::ok(json!({ "pr": pr_read(&head, &pr, Some(open), review.max_rounds)? })))
 }
@@ -60,7 +60,7 @@ pub(super) fn update_branch(ports: &mut Ports, command: &Command, repo: &str, nu
 // turned off. One merged already, as by GitHub's own auto-merge, is done. `refused`, by GitHub
 // or the owner, is left to the next PR fact; any other failure is read again later.
 pub(super) fn merge_pr(ports: &mut Ports, command: &Command, repo: &str, number: u64, head: &Sha) -> Result<Finished, Error> {
-    if ports.linear.manual_merge(&command.issue_id)? {
+    if ports.tracker.manual_merge(&command.issue_id)? {
         return Ok(Finished::failed_with(json!({ "refused": true })));
     }
     let Some(branch) = executor::linked_worktree(ports, &command.identifier)?.and_then(|w| w.branch) else {

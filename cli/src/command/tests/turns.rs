@@ -177,7 +177,7 @@ fn a_restart_mid_turn_neither_loses_nor_repeats_the_answer() {
     let terminal = opened.detail["terminal"].as_str().unwrap().to_string();
     // The turn answers (`tolkster comment --reply-to`, post::reply_once), and its end's
     // `stalled`, sent twice, says nothing more.
-    assert!(crate::ports::Linear::reply_once(&linear, &Id::from("i1"), &Id::from(ROOT), "The answer.", &answer_key(ROOT, &through)).unwrap());
+    assert!(crate::ports::Tracker::reply_once(&linear, &Id::from("i1"), &Id::from(ROOT), "The answer.", &answer_key(ROOT, &through)).unwrap());
     for id in ["c-stalled", "c-stalled-again"] {
         assert_eq!(carried(&config, &linear, &records, &mut fake::Orca::on(&world), &thread_stalled(id, &through)).unwrap().outcome, Outcome::Ok);
     }
@@ -194,7 +194,7 @@ fn a_restart_mid_turn_neither_loses_nor_repeats_the_answer() {
     for id in ["c-stalled", "c-stalled-again"] {
         assert_eq!(carried(&config, &linear, &records, &mut fake::Orca::on(&world), &thread_stalled(id, &through)).unwrap().outcome, Outcome::Ok);
     }
-    assert!(!crate::ports::Linear::reply_once(&linear, &Id::from("i1"), &Id::from(ROOT), "The answer.", &answer_key(ROOT, &through)).unwrap());
+    assert!(!crate::ports::Tracker::reply_once(&linear, &Id::from("i1"), &Id::from(ROOT), "The answer.", &answer_key(ROOT, &through)).unwrap());
     assert_eq!(linear.replies.borrow().iter().map(|(_, _, body)| body.as_str()).collect::<Vec<_>>(), [voice::STALLED]);
     // A thread with no turn recorded: the stop closes nothing.
     assert_eq!(carried(&config, &linear, &records, &mut fake::Orca::on(&world), &thread_stop("c-stop-none")).unwrap().outcome, Outcome::Ok);

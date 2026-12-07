@@ -12,7 +12,9 @@ use crate::request::{Issue, Session, natural_dedup};
 use crate::error::Error;
 use crate::issue_state::{filing_target, in_order};
 use crate::issues::{self, put};
-use crate::linear::{IssueRef, Ref, Relation, StateType, create_issue, delete_relation, relate, update_issue, with_token};
+use crate::linear::{IssueRef, Ref, Relation, StateType, with_token};
+use crate::live::Linear;
+use crate::ports::Calls;
 use crate::sessions::lookup::{ByDelegate, ChainTarget, FilingContext, MyWork, UpdateTarget};
 use crate::sessions::{lookup, workspace};
 use crate::machine::chain_recorded;
@@ -237,7 +239,7 @@ pub fn issue_update(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         put(&mut input, "addedLabelIds", Some(&labels[0]).filter(|ids| !ids.is_empty()));
         put(&mut input, "removedLabelIds", Some(&labels[1]).filter(|ids| !ids.is_empty()));
         put(&mut input, "delegateId", delegated_to);
-        update_issue(agent, token, &data.issue.id, Value::Object(input))
+        Linear(agent).update_issue(&data.issue.id, Value::Object(input))
     })?;
     Ok(0)
 }
@@ -323,13 +325,13 @@ pub fn issue_create(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         put(&mut input, "projectId", project_id);
         put(&mut input, "stateId", state_id);
         put(&mut input, "labelIds", Some(&label_ids[0]).filter(|ids| !ids.is_empty()));
-        let created = create_issue(agent, token, Value::Object(input))?;
+        let created = Linear(agent).create_issue(Value::Object(input))?;
         Ok((created, relations))
     })?;
-    // Its own run of the token, so a rejected token never files the issue again: only the
-    // relations not yet made are tried with the next.
+    // Each relation is its own call, so a rejected token never files the issue again: only
+    // the relations not yet made are tried after a failure.
     let mut made = 0;
-    let related = with_token(agent, |token| relate_all(&relations, &mut made, |relation, other| relate(agent, token, relation, &created.id, other)));
+    let related = relate_all(&relations, &mut made, |relation, other| Linear(agent).relate(relation, &created.id, other));
     let mut printed = json!({ "identifier": created.identifier, "url": created.url });
     if !relations.is_empty() {
         printed["relations"] = relations[..made].iter().map(|(name, _, _, identifier)| json!({ "relation": name, "issue": identifier })).collect();
@@ -463,11 +465,11 @@ pub fn issue_relate(agent: &Agent, argv: &[String], add: bool) -> Result<u8, Err
         }
         let pair = lookup::relation_pair(agent, token, id, other)?;
         if add {
-            return relate(agent, token, *relation, &pair.a.id, &pair.b.id).map(|()| true);
+            return Linear(agent).relate(*relation, &pair.a.id, &pair.b.id).map(|()| true);
         }
         let ids = relation.find(&pair.a.relations, &pair.b.identifier);
         for relation_id in &ids {
-            delete_relation(agent, token, relation_id)?;
+            Linear(agent).unrelate(relation_id)?;
         }
         Ok(!ids.is_empty())
     })?;
@@ -653,7 +655,7 @@ pub fn issue_chain(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
             chain.skipped.extend(refused.into_iter().map(|(_, identifier)| identifier));
         }
         for ((sub, _), (blocker, _)) in &chain.blocks {
-            relate(agent, token, Relation::BlockedBy, sub, blocker)?;
+            Linear(agent).relate(Relation::BlockedBy, sub, blocker)?;
         }
         // Each delegation is recorded in Tolkster's state before Linear starts the
         // sub-issue's session, so that session is trusted (Session::is_owners).
@@ -661,7 +663,7 @@ pub fn issue_chain(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
             let key = |id: &str| TrackedId::of_linear(id).ok_or_else(|| Error::Failed("an issue's ID isn't plain".into()));
             let delegation = Delegation { issue_id: key(issue_id)?, parent_issue_id: key(&parent_issue_id)?, session_id: session.id.clone(), at: iso(now_ms()) };
             state_of(agent)?.delegate(&delegation)?;
-            update_issue(agent, token, issue_id, json!({ "delegateId": viewer }))?;
+            Linear(agent).update_issue(issue_id, json!({ "delegateId": viewer }))?;
         }
         Ok(chain)
     })?;

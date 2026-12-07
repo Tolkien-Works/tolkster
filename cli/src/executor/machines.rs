@@ -136,7 +136,7 @@ pub fn destroy_host(config: &Config, ports: &mut Ports, name: &str) -> Result<Fi
     {
         return Ok(kept);
     }
-    let (orca, records, linear, github, pacing) = (&mut *ports.orca, ports.records, ports.linear, &mut *ports.github, &ports.shared.pacing);
+    let (orca, records, linear, github, pacing) = (&mut *ports.orca, ports.records, ports.tracker, &mut *ports.github, &ports.shared.pacing);
     let mut reaped = |host: &str, reachable: bool| -> Result<bool, Error> {
         let on = |id: &WorktreeId| id.host() == Some(host);
         if !reachable {

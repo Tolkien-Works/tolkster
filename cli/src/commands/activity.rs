@@ -6,11 +6,13 @@ use crate::cli::read_body;
 use crate::commands::messages::{own_reader, works_on};
 use crate::config::{files, owner};
 use crate::error::Error;
-use crate::linear::{ActivityContent, ActivityInput, ActivityType, Choice, with_token};
+use crate::linear::{ActivityContent, ActivityInput, ActivityType, Choice};
+use crate::live::Linear;
+use crate::ports::Calls;
 use crate::machine::{Reader, worker_answered};
 use crate::post::send;
 use crate::state::{State, new_uuid};
-use crate::sessions::{self, PENDING_ACTIVITIES, Read};
+use crate::sessions::{PENDING_ACTIVITIES, Read};
 use crate::voice;
 
 // `tolkster activity`. A response, an elicitation or an error answers the owner: posted in
@@ -20,12 +22,12 @@ use crate::voice;
 pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let input = parse_activity(argv, read_body)?;
     if input.ephemeral {
-        send(agent, &input)?;
+        send(&Linear(agent), &input)?;
         return Ok(0);
     }
     let answers = matches!(&input.content, ActivityContent::Text { kind, .. } if kind.answers());
     if !answers {
-        send(agent, &input)?;
+        send(&Linear(agent), &input)?;
         // A durable action marks a checkpoint: a milestone or a commit.
         if let ActivityContent::Action { action, parameter, .. } = &input.content {
             card::checkpoint(card::launched().as_ref(), &card::action(action, parameter));
@@ -35,7 +37,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let files = files()?;
     let state = State::open(agent, &files)?;
     let owner = owner(&files)?;
-    let session = with_token(agent, |token| sessions::read(agent, token, Some(&state), &input.agent_session_id, Read::Answer(PENDING_ACTIVITIES)))?;
+    let session = Linear(agent).session(&input.agent_session_id, Some(&state), Read::Answer(PENDING_ACTIVITIES))?;
     // Only the owner's sessions, and Tolkster's own, even once their chain has stopped:
     // "Stopped." is said there too.
     if !session.is_owners(&owner) && !session.tolksters_own() {
@@ -43,7 +45,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     }
     // The answer's ID and Linear's time for it, for the Durable Object's `workerAnswered`.
     let id = new_uuid();
-    let at = send(agent, &ActivityInput { id: Some(id.clone()), ..input })?;
+    let at = send(&Linear(agent), &ActivityInput { id: Some(id.clone()), ..input })?;
     if let Some(reader) = own_reader(&session.id).filter(|reader| *reader != Reader::Worker || works_on(agent, &session)) {
         state.report(worker_answered(&session.id, &id, &at, reader));
     }

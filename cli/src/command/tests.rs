@@ -75,7 +75,7 @@ fn carried(config: &Config, linear: &fake::Linear, records: &fake::Records, orca
 fn carried_with(config: &Config, linear: &fake::Linear, records: &fake::Records, orca: &mut fake::Orca, github: &mut dyn Reader, command: &Command) -> Result<Finished, Error> {
     let machines = fake::Machines(Rc::clone(&orca.world));
     let shared = Arc::clone(&orca.world.borrow().shared);
-    let mut ports = Ports { linear, records, orca, github, machines: &machines, shared: &shared, watch: &|_| {} };
+    let mut ports = Ports { tracker: linear, records, orca, github, machines: &machines, shared: &shared, watch: &|_| {} };
     carry(config, &mut ports, command, command.order.as_ref().unwrap(), &|| {})
 }
 

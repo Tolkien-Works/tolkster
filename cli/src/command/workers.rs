@@ -146,7 +146,7 @@ pub(super) fn turn_terminal(ports: &mut Ports, command: &Command, session_id: &I
         }
         ports.records.conversation(session_id)?
     } else {
-        let session = ports.linear.session_with_record(session_id)?;
+        let session = ports.tracker.session_with_record(session_id)?;
         on_issue(command, session.issue.as_ref().map(|i| i.id.as_str()))?;
         session.record.conversation
     };

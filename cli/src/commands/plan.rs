@@ -7,13 +7,15 @@ use serde_json::Value;
 use crate::args::{Kind, parse};
 use crate::cli::read_body;
 use crate::error::Error;
-use crate::linear::{PlanInput, steps, update_plan, with_token};
+use crate::linear::{PlanInput, steps};
+use crate::live::Linear;
+use crate::ports::Calls;
 
 pub const OPTIONS: &[(&str, Kind)] = &[("file", Kind::String)];
 
 pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let input = parse_plan(argv, read_body)?;
-    with_token(agent, |token| update_plan(agent, token, &input))?;
+    Linear(agent).set_plan(&input)?;
     Ok(0)
 }
 

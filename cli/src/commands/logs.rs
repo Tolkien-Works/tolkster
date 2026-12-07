@@ -13,8 +13,8 @@ use crate::cli::print_exit;
 use crate::cloudflare::{Filter, LIMIT, events, query};
 use crate::config::files;
 use crate::error::Error;
-use crate::sessions::lookup::issue_ref;
-use crate::linear::with_token;
+use crate::live::Linear;
+use crate::ports::Calls;
 use crate::plain::{Id, IssueKey, TrackedId};
 use crate::time::{instant, iso, now_ms};
 
@@ -71,7 +71,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
 
 // The issue's Linear ID.
 fn issue_uuid(agent: &Agent, key: &IssueKey) -> Result<Id, Error> {
-    Id::check(&with_token(agent, |token| issue_ref(agent, token, key.as_str()))?.id)
+    Id::check(&Linear(agent).issue_ref(key.as_str())?.id)
 }
 
 // The `--since` and `--until` asked for, from `back_ms` before `--until` to now when not given.

@@ -292,7 +292,7 @@ fn reap_once(ports: &mut Ports, worktree_id: &WorktreeId, issue: &str, rule: &Ru
     }
     let mut worktrees = listing.worktrees;
     ports.orca.origins(&mut worktrees);
-    let (linear, records) = (ports.linear, ports.records);
+    let (linear, records) = (ports.tracker, ports.records);
     let reaped = reap_by(ports.orca, &mut |id| records.forget_worker(id), &worktrees[at], &worktrees, rule.clone(), |identifiers| linear.tolksters(identifiers))?;
     let lines = reaped.lines;
     let message = joined(&lines);

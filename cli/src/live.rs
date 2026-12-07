@@ -1,15 +1,17 @@
-// The ports' live implementations (ports.rs), which `listen` carries commands out through and a
-// worker's setup reads Linear with: above the workflows, as each calls down into one.
+// The ports' live implementations (ports.rs), which `listen` carries commands out through, a
+// worker's setup reads the tracker with and every command posts with: above the workflows, as
+// each calls down into one.
 
 use std::sync::Arc;
 
+use serde_json::Value;
 use ureq::Agent;
 
 use crate::error::Error;
-use crate::issue_state::{self, Started};
-use crate::linear::{ActivityInput, with_token};
+use crate::issue_state::{self, Review, Started, WorkflowState};
+use crate::linear::{self, ActivityInput, CreatedIssue, IssueRef, PlanInput, Relation, Reply, with_token};
 use crate::plain::{CommandId, Id, IssueKey};
-use crate::ports::{Begun, Candidate, CommentFacts, IssueFacts, Linear, Machines, Reaped, TriageQueue, comment_facts};
+use crate::ports::{Begun, Calls, Candidate, CommentFacts, IssueFacts, Machines, Reaped, Tracker, TriageQueue, comment_facts};
 use crate::post;
 use crate::request::{Issue, Session, Thread};
 use crate::runtime::Shared;
@@ -46,6 +48,110 @@ impl Machines for Recipes<'_> {
     }
 }
 
+// `with_token` written out in place, so a `#[track_caller]` method's caller reaches the log of
+// the call it makes (`linear::cost::site`), which a closure would hide.
+macro_rules! as_app {
+    ($agent:expr, $token:ident => $call:expr) => {{
+        let mut tries = linear::Tries::default();
+        loop {
+            let token = tries.token($agent)?;
+            let answer = {
+                let $token: &str = &token;
+                $call
+            };
+            if let Some(answer) = tries.answer(token, answer) {
+                break answer;
+            }
+        }
+    }};
+}
+
+// Linear as the app, on its token alone: what every command posts and writes through.
+pub struct Linear<'a>(pub &'a Agent);
+
+impl Calls for Linear<'_> {
+    #[track_caller]
+    fn post(&self, input: &ActivityInput) -> Result<String, Error> {
+        as_app!(self.0, token => linear::create_activity(self.0, token, input))
+    }
+    #[track_caller]
+    fn post_all(&self, inputs: &[&ActivityInput]) -> Result<(), Error> {
+        as_app!(self.0, token => linear::create_activities(self.0, token, inputs))
+    }
+    #[track_caller]
+    fn activity_held(&self, id: &str) -> Result<bool, Error> {
+        sessions::activity_held(self.0, id)
+    }
+    #[track_caller]
+    fn activities_held(&self, ids: &[String]) -> Result<Vec<bool>, Error> {
+        sessions::activities_held(self.0, ids)
+    }
+    #[track_caller]
+    fn comment_held(&self, id: &str) -> Result<bool, Error> {
+        sessions::comment_held(self.0, id)
+    }
+    #[track_caller]
+    fn set_plan(&self, input: &PlanInput) -> Result<(), Error> {
+        as_app!(self.0, token => linear::update_plan(self.0, token, input))
+    }
+    #[track_caller]
+    fn add_link(&self, session_id: &str, label: &str, url: &str) -> Result<(), Error> {
+        as_app!(self.0, token => linear::add_session_link(self.0, token, session_id, label, url))
+    }
+    #[track_caller]
+    fn session(&self, session_id: &str, records: Option<&State>, what: Read) -> Result<Session, Error> {
+        as_app!(self.0, token => sessions::read(self.0, token, records, session_id, what))
+    }
+    #[track_caller]
+    fn comment(&self, issue_id: &str, parent: Option<&str>, body: &str, id: Option<&str>) -> Result<Reply, Error> {
+        as_app!(self.0, token => linear::create_comment(self.0, token, issue_id, parent, body, id))
+    }
+    #[track_caller]
+    fn edit_comment(&self, comment_id: &str, body: &str) -> Result<(), Error> {
+        as_app!(self.0, token => linear::update_comment(self.0, token, comment_id, body))
+    }
+    #[track_caller]
+    fn issue_ref(&self, id: &str) -> Result<IssueRef, Error> {
+        as_app!(self.0, token => sessions::lookup::issue_ref(self.0, token, id))
+    }
+    #[track_caller]
+    fn create_issue(&self, input: Value) -> Result<CreatedIssue, Error> {
+        as_app!(self.0, token => linear::create_issue(self.0, token, input.clone()))
+    }
+    #[track_caller]
+    fn update_issue(&self, issue_id: &str, input: Value) -> Result<(), Error> {
+        as_app!(self.0, token => linear::update_issue(self.0, token, issue_id, input.clone()))
+    }
+    #[track_caller]
+    fn relate(&self, relation: Relation, a: &str, b: &str) -> Result<(), Error> {
+        as_app!(self.0, token => linear::relate(self.0, token, relation, a, b))
+    }
+    #[track_caller]
+    fn unrelate(&self, relation_id: &str) -> Result<(), Error> {
+        as_app!(self.0, token => linear::delete_relation(self.0, token, relation_id))
+    }
+    #[track_caller]
+    fn create_label(&self, name: &str, team_id: Option<&str>, group: bool, parent_id: Option<&str>) -> Result<String, Error> {
+        as_app!(self.0, token => linear::create_label(self.0, token, name, team_id, group, parent_id))
+    }
+    #[track_caller]
+    fn download(&self, url: &str, max_bytes: u64) -> Result<(String, Vec<u8>), Error> {
+        linear::download(self.0, url, max_bytes)
+    }
+    #[track_caller]
+    fn in_review(&self, issue_id: &str) -> Result<Review, Error> {
+        as_app!(self.0, token => issue_state::in_review(self.0, token, issue_id))
+    }
+    #[track_caller]
+    fn complete(&self, issue_id: &str) -> Result<bool, Error> {
+        as_app!(self.0, token => issue_state::complete_issue(self.0, token, issue_id))
+    }
+    #[track_caller]
+    fn guarded_update(&self, issue_id: &str, decide: &mut dyn FnMut(&WorkflowState) -> Result<Option<Value>, Error>) -> Result<bool, Error> {
+        as_app!(self.0, token => issue_state::guarded_update(self.0, token, issue_id, &mut *decide))
+    }
+}
+
 // Linear as the app, with Tolkster's records the sessions' reads carry, and the claims a
 // reply is posted under.
 pub struct LinearApp<'a> {
@@ -58,15 +164,15 @@ pub struct LinearApp<'a> {
 // What `listen` reads of a session: its issue, with no prompts, which nothing it decides reads.
 const LISTEN_READ: Read = Read::Full { activities: 0, bodies: Bodies::Skip };
 
-impl Linear for LinearApp<'_> {
+impl Tracker for LinearApp<'_> {
     fn session(&self, session_id: &Id) -> Result<Session, Error> {
-        with_token(self.agent, |token| sessions::read(self.agent, token, None, session_id, LISTEN_READ))
+        Linear(self.agent).session(session_id, None, LISTEN_READ)
     }
     fn session_with_record(&self, session_id: &Id) -> Result<Session, Error> {
-        with_token(self.agent, |token| sessions::read(self.agent, token, Some(self.state), session_id, LISTEN_READ))
+        Linear(self.agent).session(session_id, Some(self.state), LISTEN_READ)
     }
     fn session_issue(&self, session_id: &Id) -> Result<Option<String>, Error> {
-        let session = with_token(self.agent, |token| sessions::read(self.agent, token, None, session_id, Read::Owner))?;
+        let session = Linear(self.agent).session(session_id, None, Read::Owner)?;
         Ok(session.issue.map(|issue| issue.id))
     }
     fn issue(&self, identifier: &IssueKey) -> Result<IssueFacts, Error> {
@@ -89,13 +195,13 @@ impl Linear for LinearApp<'_> {
         sessions::description_edits(self.agent, issue_id)
     }
     fn post_once(&self, key: &str, input: ActivityInput) -> Result<(), Error> {
-        post::post_once(self.agent, key, input)
+        post::post_once(&Linear(self.agent), key, input)
     }
     fn send(&self, input: &ActivityInput) -> Result<(), Error> {
-        post::send(self.agent, input).map(|_| ())
+        Linear(self.agent).post(input).map(|_| ())
     }
     fn reply_once(&self, issue_id: &Id, root: &Id, body: &str, key: &str) -> Result<bool, Error> {
-        post::reply_once(self.agent, issue_id, root, body, key).map(|reply| reply.is_some())
+        post::reply_once(&Linear(self.agent), issue_id, root, body, key).map(|reply| reply.is_some())
     }
     fn tolksters(&self, identifiers: &[IssueKey]) -> Result<Tolksters, Error> {
         sessions::tolksters_issues(self.agent, identifiers, self.owner_id)

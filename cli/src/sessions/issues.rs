@@ -1,5 +1,6 @@
 // Linear's reads beside a session's: the issues that are Tolkster's, an issue's identifiers,
-// labels and description edits and what its closing reaches, and a comment and its thread.
+// labels and description edits and what its closing reaches, a comment and its thread, and
+// whether a post with a given ID is there (post.rs).
 
 use std::collections::HashMap;
 
@@ -17,6 +18,42 @@ use crate::estimates::with_team_fields;
 use crate::issues::Relations;
 use crate::config::repo_map::Place;
 use crate::plain::{Id, IssueKey, Time};
+
+// Whether Linear holds the agent activity with this ID.
+#[track_caller]
+pub fn activity_held(agent: &Agent, id: &str) -> Result<bool, Error> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Answer {
+        agent_activity: Option<Ref>,
+    }
+    let query = "query Posted($id: String!) { agentActivity(id: $id) { id } }";
+    Ok(read_as::<Answer>(agent, query, json!({ "id": id }))?.agent_activity.is_some_and(|a| a.id == id))
+}
+
+// Whether Linear holds each agent activity with these IDs, in one read.
+#[track_caller]
+pub fn activities_held(agent: &Agent, ids: &[String]) -> Result<Vec<bool>, Error> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Answer {
+        agent_activities: Nodes<Ref>,
+    }
+    let query = "query Posted($ids: [ID!]!) { agentActivities(first: 250, filter: { id: { in: $ids } }) { nodes { id } } }";
+    let answer: Answer = read_as(agent, query, json!({ "ids": ids }))?;
+    Ok(ids.iter().map(|id| answer.agent_activities.nodes.iter().any(|held| held.id == *id)).collect())
+}
+
+// Whether Linear holds the comment with this ID.
+#[track_caller]
+pub fn comment_held(agent: &Agent, id: &str) -> Result<bool, Error> {
+    #[derive(Deserialize)]
+    struct Answer {
+        comment: Option<Ref>,
+    }
+    let query = "query Commented($id: String!) { comment(id: $id) { id } }";
+    Ok(read_as::<Answer>(agent, query, json!({ "id": id }))?.comment.is_some_and(|c| c.id == id))
+}
 
 // The identifiers of the issues `ids`, as a notice names them, in the order given: one Linear
 // no longer has is left out.

@@ -16,8 +16,10 @@ use crate::request::{Message, Session, Thread};
 use crate::error::Error;
 use crate::machine::{Reader, worker_read};
 use crate::state::{Reading, State, thread_request};
-use crate::linear::{self, with_token};
-use crate::sessions::{self, Bodies, MESSAGES_ACTIVITIES, Read, lookup, thread_of};
+use crate::linear;
+use crate::live::Linear;
+use crate::ports::Calls;
+use crate::sessions::{Bodies, MESSAGES_ACTIVITIES, Read, lookup, thread_of};
 
 pub const OPTIONS: &[(&str, Kind)] = &[("after", Kind::String), ("thread", Kind::String)];
 
@@ -120,7 +122,7 @@ pub fn read(agent: &Agent, session_id: &str, after: Option<&str>, reader: Option
     let files = files()?;
     let owner = owner(&files)?;
     let state = State::open(agent, &files)?;
-    let session = with_token(agent, |token| sessions::read(agent, token, Some(&state), session_id, Read::Full { activities: MESSAGES_ACTIVITIES, bodies: Bodies::Read }))?;
+    let session = Linear(agent).session(session_id, Some(&state), Read::Full { activities: MESSAGES_ACTIVITIES, bodies: Bodies::Read })?;
     // Another issue's session is printed to a worker but reported as read by no one.
     let reader = reader.filter(|reader| *reader != Reader::Worker || works_on(agent, &session));
     // A reading that couldn't be had bounds nothing: the messages are all printed.

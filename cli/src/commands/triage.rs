@@ -6,14 +6,16 @@
 use serde_json::{Value, json};
 use ureq::Agent;
 
-use crate::linear::{Relation, StateType, relate, with_token};
+use crate::linear::{Relation, StateType};
+use crate::live::Linear;
+use crate::ports::Calls;
 use crate::args::{self, Kind, Parsed, parse};
 use crate::cli::{nothing_to_do, print_exit, read_body};
 use crate::config::{files, owner};
 use crate::exec::run_command;
 use crate::error::Error;
 use crate::estimates::{Estimation, Scale};
-use crate::issue_state::{Verdict, guarded_update, in_order, verdict_target};
+use crate::issue_state::{Verdict, in_order, verdict_target};
 use crate::issues::{self, put};
 use crate::post::comment_once;
 use crate::plain::{Commit, Id};
@@ -159,7 +161,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
 
     // The verdict itself, once: the claim is given back only when the comment wasn't
     // posted (state::holding), so trying again can post it.
-    let posted = comment_once(agent, &state, &issue_id, None, &body, &[verdict_claim(&identifier)], &new_token())?;
+    let posted = comment_once(&Linear(agent), &state, &issue_id, None, &body, &[verdict_claim(&identifier)], &new_token())?;
     if posted.is_none() {
         // Refused while a start probed the verdict claim too, which it does only once the
         // triage machine no longer holds this session as running: that is no verdict.
@@ -170,7 +172,7 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     // Then what follows from it. The comment stands whatever happens here.
     let mut failures: Vec<String> = Vec::new();
     for (relation, other_id, other) in &relations {
-        if let Err(error) = with_token(agent, |token| relate(agent, token, *relation, &issue_id, other_id)) {
+        if let Err(error) = Linear(agent).relate(*relation, &issue_id, other_id) {
             failures.push(format!("the relation to {other} wasn't added: {error}"));
         }
     }
@@ -181,13 +183,11 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
         input.insert("priority".into(), json!(priority));
     }
     if !input.is_empty() {
-        let moved = with_token(agent, |token| {
-            guarded_update(agent, token, &issue_id, |current| {
-                if current.state_type != StateType::Triage {
-                    return Err(Error::Failed("it left Triage meanwhile".into()));
-                }
-                Ok(Some(Value::Object(input.clone())))
-            })
+        let moved = Linear(agent).guarded_update(&issue_id, &mut |current| {
+            if current.state_type != StateType::Triage {
+                return Err(Error::Failed("it left Triage meanwhile".into()));
+            }
+            Ok(Some(Value::Object(input.clone())))
         });
         if let Err(error) = moved {
             failures.push(format!("it wasn't moved: {error}"));

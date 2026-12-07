@@ -63,7 +63,7 @@ pub fn relaunch(record: Option<&WorkerRecord>, worktree_id: &WorktreeId, issue: 
 // The session the command names, read fresh, on the command's own issue: a session on
 // another is someone else's worker or turn, and refused.
 fn session_on_issue(ports: &Ports, command: &Command, session_id: &Id, with_record: bool) -> Result<Session, Error> {
-    let session = if with_record { ports.linear.session_with_record(session_id)? } else { ports.linear.session(session_id)? };
+    let session = if with_record { ports.tracker.session_with_record(session_id)? } else { ports.tracker.session(session_id)? };
     if session.issue.as_ref().map(|i| i.id.as_str()) != Some(command.issue_id.as_str()) {
         return Err(Error::Failed(format!("{}: the session isn't on the command's issue", command.identifier)));
     }
@@ -155,9 +155,9 @@ fn started(worktree: &Worktree, origin: Option<String>, made: bool, launched: bo
 // thought says what it took; a round's action names its PR and head.
 fn pick_up(ports: &Ports, command: &Command, session_id: &str, what: Option<&str>, wording: &str) -> Result<(), Error> {
     if let Some(what) = what {
-        ports.linear.post_once(&format!("command {} pickup", command.id), ActivityInput::action(session_id, voice::PICKED_UP, what))?;
+        ports.tracker.post_once(&format!("command {} pickup", command.id), ActivityInput::action(session_id, voice::PICKED_UP, what))?;
     }
-    if let Err(error) = ports.linear.send(&ActivityInput::text(session_id, ActivityType::Thought, wording, true)) {
+    if let Err(error) = ports.tracker.send(&ActivityInput::text(session_id, ActivityType::Thought, wording, true)) {
         trace::event(Work::NotDone { what: Undone::PickupWording, error });
     }
     Ok(())
@@ -171,7 +171,7 @@ fn pick_up(ports: &Ports, command: &Command, session_id: &str, what: Option<&str
 fn failed_and_said(ports: &Ports, command: &Command, session_id: &str, what: &str, error: &Error, mut detail: Value) -> Finished {
     trace::event(Work::Failed(error.clone()));
     let text = voice::couldnt(what, error.orcas());
-    match ports.linear.post_once(&format!("command {} failed", command.id), ActivityInput { options: vec![&voice::RETRY], ..ActivityInput::text(session_id, ActivityType::Elicitation, &text, false) }) {
+    match ports.tracker.post_once(&format!("command {} failed", command.id), ActivityInput { options: vec![&voice::RETRY], ..ActivityInput::text(session_id, ActivityType::Elicitation, &text, false) }) {
         Ok(()) => detail["said"] = json!(true),
         Err(posting) => trace::event(Work::NotDone { what: Undone::OwnerTold, error: posting }),
     }
@@ -262,7 +262,7 @@ fn start_in(call: &mut Call, orchestrate: bool, named: Option<&WorktreeId>, gran
     };
     // Moved to started once, before the pickup, so a start run again finds it started.
     if issue.state_type.is_unstarted() {
-        call.ports.linear.start_issue(issue)?;
+        call.ports.tracker.start_issue(issue)?;
     }
     let wording = format!("{}[{identifier}]({})…", voice::STARTING_IN, issue.url);
     pick_up(call.ports, command, session_id, None, &wording)?;
@@ -321,7 +321,7 @@ fn start_worker(call: &mut Call, repo: &str, orchestrate: bool, at: Where, then:
     }
     // Only a phrase: should it fail, the worker runs all the same.
     let text = format!("{} ({})", voice::say(voice::READING_ISSUE), rung.running_as());
-    if let Err(error) = call.ports.linear.send(&ActivityInput::text(session_id, ActivityType::Thought, &text, true)) {
+    if let Err(error) = call.ports.tracker.send(&ActivityInput::text(session_id, ActivityType::Thought, &text, true)) {
         problems.push(Problem::FirstThought(error));
     }
     let mode = if orchestrate {
@@ -578,7 +578,7 @@ fn round_in(call: &mut Call, &OnPr { repo, number, head, round, rebase_only }: &
     pick_up(call.ports, command, session_id, Some(&what), &format!("Picking up {what}…"))?;
     // The issue moves back to started with its worker; should the move fail, the worker is
     // still told.
-    if let Err(error) = call.ports.linear.start_issue(issue) {
+    if let Err(error) = call.ports.tracker.start_issue(issue) {
         trace::event(Work::NotDone { what: Undone::IssueStarted, error });
     }
     in_progress(call.ports, &worktree.id);

@@ -27,9 +27,9 @@ Claude worker --> `tolkster messages` / `activity` --> the session in Linear, as
   and every 60 s, for what no webhook can say. Nothing polls Linear or GitHub ([dispatching](dispatcher.md)).
 - **The `tolkster` CLI** (`cli/`, Rust) runs `listen`, and is the one way workers read
   and write Linear, as the agent, on the app's token. Nothing needs a personal Linear
-  key. `listen`'s commands and a worker's setup act through the ports
-  (`cli/src/ports.rs`), which tests fake; other subcommands call each call's home
-  directly.
+  key. Commands reach the tracker (Linear) through the ports
+  (`cli/src/ports.rs`), `listen`'s ports faked in tests; a subcommand's own reads stay in
+  `sessions/`.
 
 `SCOPES` must be identical in the Worker and the CLI, and in the install URL: see
 [`AGENTS.md`](../AGENTS.md) and [setup](setup.md#3-tolkster-setup).

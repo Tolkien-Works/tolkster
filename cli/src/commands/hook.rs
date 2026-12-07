@@ -5,6 +5,8 @@ use std::time::Instant;
 
 use ureq::Agent;
 
+use crate::live::Linear;
+use crate::ports::Calls;
 use crate::card::{self, Launched};
 use crate::cli::{env, home_dir, token_file};
 use crate::config::{files, owner};
@@ -13,7 +15,7 @@ use crate::exec::run_command;
 use crate::git;
 use crate::hook::redact::{self, Scrub};
 use crate::hook::{self, BACKGROUND_FOR_MS, Call, Doing, MOST_BYTES, Report, Run, Tick, closes_terminal, commits, commits_since, committed, doing, ended, known, last_report, made_at, may_post_after, moments, moved_on, narrate, pairing, parse_call, parse_output, parse_state, pr_since, previous, reaches, report_through, run_of, sub_agents, tail_back, timing, trail, transcript_session, whereabouts};
-use crate::linear::{ActivityContent, ActivityInput, ActivityType, PlanInput, update_plan, with_token};
+use crate::linear::{ActivityContent, ActivityInput, ActivityType, PlanInput};
 use crate::machine::agent_state;
 use crate::plain::{Id, relative};
 use crate::post::{post_once, posted_of, send, send_all};
@@ -184,7 +186,7 @@ fn report_commit(agent: &Agent, text: &str, traced: bool) -> Result<Option<Strin
         return Ok(None);
     }
     if !traced {
-        send(agent, &ActivityInput { ephemeral: true, ..ActivityInput::action(&session_id, voice::COMMITTED, &subject) })?;
+        send(&Linear(agent), &ActivityInput { ephemeral: true, ..ActivityInput::action(&session_id, voice::COMMITTED, &subject) })?;
     }
     // `pr create` sets the card after its answer, so one run since the commit may be setting
     // it now: the card then stays its.
@@ -213,7 +215,7 @@ fn post(agent: &Agent, call: &Call, doing: &Doing, at: &At, newest: &Report, sta
     if repeats(call, (&phrase, &head), read, &newest.session, root) {
         return Ok(());
     }
-    send(agent, &ActivityInput { ephemeral: true, ..ActivityInput::action(id, &head, &phrase) }).map(|_| ())
+    send(&Linear(agent), &ActivityInput { ephemeral: true, ..ActivityInput::action(id, &head, &phrase) }).map(|_| ())
 }
 
 // The phrase a call posts: its kind's, naming its file when plain and inside the worktree.
@@ -253,7 +255,7 @@ fn report_start(agent: &Agent, text: &str) -> Result<(), Error> {
     let Some(session) = Id::parse(&newest.session) else { return Ok(()) };
     let at = whereabouts(&tail, whole, &call, &session);
     match paired(&session, kind, &at, None, None) {
-        Some(input) => send(agent, &input).map(|_| ()),
+        Some(input) => send(&Linear(agent), &input).map(|_| ()),
         None => Ok(()),
     }
 }
@@ -283,7 +285,7 @@ fn trail(agent: &Agent, call: &Call, tail: &str, worker: &Launched) {
         }
         let planned = plan.map_or(Ok(()), |steps| {
             let input = PlanInput { agent_session_id: id.to_string(), steps };
-            with_token(agent, |token| update_plan(agent, token, &input))
+            Linear(agent).set_plan(&input)
         });
         if lines.is_empty() {
             return planned.map(|_| 0);
@@ -297,10 +299,10 @@ fn trail(agent: &Agent, call: &Call, tail: &str, worker: &Launched) {
             }
         };
         let keys: Vec<String> = lines.iter().map(|line| format!("trail {id} {}", derived_uuid(line.key()))).collect();
-        let held = posted_of(agent, &keys).unwrap_or_else(|| vec![false; keys.len()]);
+        let held = posted_of(&Linear(agent), &keys).unwrap_or_else(|| vec![false; keys.len()]);
         let failed = lines.iter().zip(&keys).zip(held).filter(|((line, key), held)| {
             let commits = line.since_ms.map_or_else(Vec::new, |since| commits_since(moves, since, line.until_ms));
-            !held && trail::activity(&id, line, &commits).is_some_and(|input| post_once(agent, key, input).is_err())
+            !held && trail::activity(&id, line, &commits).is_some_and(|input| post_once(&Linear(agent), key, input).is_err())
         });
         Ok(failed.count() + usize::from(planned.is_err()))
     });
@@ -314,7 +316,7 @@ fn trail(agent: &Agent, call: &Call, tail: &str, worker: &Launched) {
 fn narrate_post(agent: &Agent, call: &Call, tail: &str, worker: &Launched) -> Result<(), Error> {
     let Some(session) = narrate::posts_in(call).filter(|session| narrate::session().as_ref() == Some(session)) else { return Ok(()) };
     match narrate::thought(tail, &call.id, &scrub(worker)?) {
-        Some(body) => send(agent, &ActivityInput::text(&session, ActivityType::Thought, &body, false)).map(drop),
+        Some(body) => send(&Linear(agent), &ActivityInput::text(&session, ActivityType::Thought, &body, false)).map(drop),
         None => Ok(()),
     }
 }
@@ -347,7 +349,7 @@ fn report_trace(agent: &Agent, text: &str, committed: Option<&str>) -> Result<()
     }
     let thought = thought.map(|body| ActivityInput::text(&session, ActivityType::Thought, &body, false));
     let action = action.map(|(action, parameter, result)| ActivityInput { content: ActivityContent::Action { action, parameter, result: Some(result) }, ..ActivityInput::action(&session, "", "") });
-    send_all(agent, &thought.iter().chain(&action).collect::<Vec<_>>())
+    send_all(&Linear(agent), &thought.iter().chain(&action).collect::<Vec<_>>())
 }
 
 // The redactor for what this worker's trace posts: its worktree, this machine's home and
@@ -411,7 +413,7 @@ fn tick_call(agent: &Agent, call: &Call, kind: &str) {
         let Some(session) = session_of(&tail, &call.id) else { return true };
         let at = whereabouts(&tail, whole, call, &session);
         let posted = match tick {
-            Tick::Minutes(n) if run_of(&tail, &call.id) == Run::Running => paired(&session, kind, &at, Some(n), None).map_or(Ok(()), |input| send(agent, &input).map(|_| ())),
+            Tick::Minutes(n) if run_of(&tail, &call.id) == Run::Running => paired(&session, kind, &at, Some(n), None).map_or(Ok(()), |input| send(&Linear(agent), &input).map(|_| ())),
             Tick::Minutes(_) => Ok(()),
             Tick::Ended(failed) => post_outcome(agent, &session, kind, &at, known(call.tool, command).then_some(failed)),
         };
@@ -426,7 +428,7 @@ fn scoped(agent: &Agent, worker: &Launched, session_id: &Id) -> Result<bool, Err
     let files = files()?;
     let state = State::open(agent, &files)?;
     let owner = owner(&files)?;
-    let session = with_token(agent, |token| sessions::read(agent, token, Some(&state), session_id, sessions::Read::Owner))?;
+    let session = Linear(agent).session(session_id, Some(&state), sessions::Read::Owner)?;
     let on_its_issue = session.issue.as_ref().is_some_and(|issue| issue.identifier == worker.issue);
     Ok(on_its_issue && (session.is_owners(&owner) || session.tolksters_own()))
 }
@@ -451,7 +453,7 @@ fn paired(session: &str, kind: &str, at: &At, minutes: Option<u64>, failed: Opti
 
 fn post_outcome(agent: &Agent, session: &Id, kind: &str, at: &At, failed: Option<bool>) -> Result<(), Error> {
     match paired(session, kind, at, None, Some(failed)) {
-        Some(input) => send(agent, &input).map(|_| ()),
+        Some(input) => send(&Linear(agent), &input).map(|_| ()),
         None => Ok(()),
     }
 }

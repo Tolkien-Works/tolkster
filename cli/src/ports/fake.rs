@@ -25,7 +25,7 @@ use crate::estimates::Size;
 use crate::github::Reader;
 use crate::config::ladder::Ladder;
 use crate::plain::{CommandId, Id, IssueKey, Sha, WorktreeId};
-use crate::ports::{Candidate, CommentFacts, IssueFacts, Linear as LinearPort, TriageQueue};
+use crate::ports::{Candidate, CommentFacts, IssueFacts, Tracker as TrackerPort, TriageQueue};
 use crate::config::repo_map::RepoMap;
 use crate::request::tests::{APP, OWNER};
 use crate::request::{Issue, Session, Thread};
@@ -130,7 +130,7 @@ impl Linear {
     }
 }
 
-impl LinearPort for Linear {
+impl TrackerPort for Linear {
     fn session(&self, session_id: &Id) -> Result<Session, Error> {
         self.budget()?;
         self.sessions.borrow().get(session_id.as_str()).cloned().ok_or_else(|| Error::Failed(format!("no session {session_id}")))
