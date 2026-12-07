@@ -16,7 +16,7 @@ export const SCOPES = "read,write,app:assignable,app:mentionable";
 
 // The types of webhook the Linear app is subscribed to, which `tolkster setup` asks for in the app's
 // manifest (`WEBHOOK_TYPES` in cli/src/linear.rs, pinned in test/contract.json). The Worker has a
-// handler for each (index.ts, `WEBHOOKS`) and ignores any other.
+// handler for each (src/worker/linear/ingress.ts, `WEBHOOKS`) and ignores any other.
 export const WEBHOOK_TYPES = ["AgentSessionEvent", "Comment", "Issue"] as const;
 export type WebhookType = (typeof WEBHOOK_TYPES)[number];
 
