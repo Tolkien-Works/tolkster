@@ -93,14 +93,14 @@ test("a story's comments count only as the owner's, undeleted, near the delivery
     comment(901, OWNER, "2026-12-07T00:59:58Z"),
     comment(902, OTHER, "2026-12-07T00:59:59Z"),
     comment(903, OWNER, "2026-12-07T00:59:59Z", true),
-    comment(904, OWNER, "2026-12-07T00:49:59Z"),
-    comment(906, OWNER, "2026-12-07T00:51:00Z"),
+    comment(904, OWNER, "2026-12-07T00:58:59Z"),
+    comment(906, OWNER, "2026-12-07T00:59:00Z"),
     comment("x", OWNER, "2026-12-07T00:59:59Z"),
     { id: 905, author: null, deleted: false, created_at: "2026-12-07T00:59:59Z" },
   ], 42, DELIVERY, at, OWNER);
   assert.deepEqual(events, [
     { deliveryId: "sc-comment:901", kind: "ownerCommented", issueId: "shortcut:42", commentId: "901", at: "2026-12-07T00:59:58.000Z" },
-    { deliveryId: "sc-comment:906", kind: "ownerCommented", issueId: "shortcut:42", commentId: "906", at: "2026-12-07T00:51:00.000Z" },
+    { deliveryId: "sc-comment:906", kind: "ownerCommented", issueId: "shortcut:42", commentId: "906", at: "2026-12-07T00:59:00.000Z" },
   ]);
   // Without the owner's member ID, no one's counts.
   assert.deepEqual(fromStoryComments([comment(901, OWNER, "2026-12-07T00:59:58Z")], 42, DELIVERY, at, ""), []);

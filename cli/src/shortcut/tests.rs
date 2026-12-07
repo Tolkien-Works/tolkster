@@ -239,7 +239,7 @@ fn a_storys_priority_is_its_values_place() {
         { "id": "f-pri", "name": "Urgency", "canonical_name": "priority", "values": [
             { "id": "v-low", "value": "Low", "position": 3 }, { "id": "v-top", "value": "Highest", "position": 0 },
             { "id": "v-high", "value": "High", "position": 1 }, { "id": "v-med", "value": "Medium", "position": 2 }, { "id": "v-later", "value": "Later", "position": 4 },
-            { "id": "v-old", "value": "Old", "position": 2, "enabled": false },
+            { "id": "v-old", "value": "Old", "position": -1, "enabled": false },
         ] },
     ]))
     .unwrap();

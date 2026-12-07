@@ -107,9 +107,9 @@ export function storyChanges(payload: ShortcutObserverPayload): StoryChange[] {
   return changes;
 }
 
-// A delivery's comment is one made this close to its time, a redelivery's included, so one the
-// worker never heard of, from before the story was the relay's, isn't told now.
-export const COMMENT_WINDOW_MS = 10 * 60_000;
+// A delivery's comment is one made this close to its time, which is the change's and which a
+// redelivery keeps, so one from before the story was the relay's isn't told now.
+export const COMMENT_WINDOW_MS = 60_000;
 
 // The owner's comments on a story that a delivery at `at` may be for, as `ownerCommented`,
 // which `readComment` tells apart from a mention. Each is keyed by the comment, not the
