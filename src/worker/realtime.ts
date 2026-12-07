@@ -52,7 +52,7 @@ export type Connection = { pingedAt: number | null; acceptedAt: number };
 // Whether something is listening: a connection is open that has pinged, or was accepted,
 // within LIVE_WITHIN_MS. `tolkster listen --print` holds a connection too, so it counts,
 // as docs/realtime.md says. The Worker asks this before acknowledging the owner, so it can
-// say when nothing is listening (decide.ts, AWAY); it changes the wording only, never
+// say when nothing is listening (linear/decide.ts, AWAY); it changes the wording only, never
 // what is queued or recorded.
 export function listening(connections: Connection[], nowMs: number): boolean {
   return connections.some(({ pingedAt, acceptedAt }) => {

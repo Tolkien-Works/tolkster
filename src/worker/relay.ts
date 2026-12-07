@@ -3,9 +3,10 @@ import { describe, error, info, warn } from "./log.ts";
 import { linearKey } from "../shared/issue-key.ts";
 import { createActivity, type Delegated, IDENTIFIER as PLAIN_IDENTIFIER, readDelegated } from "../shared/linear.ts";
 import { bringForward, earliest, runAll, type Timer } from "./alarm.ts";
-import { AWAY, NOT_HELD } from "./decide.ts";
-import { fromIssue as issueEvents, type Ingress } from "./events.ts";
-import { contextAsked as askedContext, type IssuePayload, issueIds, triageAsked } from "./issue.ts";
+import type { Ingress } from "./events.ts";
+import { AWAY, NOT_HELD } from "./linear/decide.ts";
+import { fromIssue as issueEvents } from "./linear/events.ts";
+import { contextAsked as askedContext, type IssuePayload, issueIds, triageAsked } from "./linear/issue.ts";
 import { branchWrites, identifierOf, intake, received, rememberIdentifier, sessionIssue, sessionWrites, threadIssue, threadWrites } from "./intake.ts";
 import { fromHook, logged, newest, parseReport, refusedReport, type Report } from "./machine.ts";
 import { kindOf } from "./machine/ctx.ts";
@@ -26,7 +27,7 @@ import { chains, delegated, handle, ID, keptAtReset as recordsKept, type Outcome
 import { chainSessions, oweRebuild, rebuildTimer } from "./rebuild.ts";
 import { resetOnce, STORAGE_VERSION } from "./storage.ts";
 import { forwardTiming } from "./timing.ts";
-import { type LinearApp, withToken } from "./token.ts";
+import { type LinearApp, withToken } from "./linear/token.ts";
 import { refusedSessions, tellRefused } from "./unanswered.ts";
 
 // The owner's Durable Object: one instance, named after the owner. It holds the
@@ -95,7 +96,7 @@ export class Relay extends DurableObject<LinearApp> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  // An Issue webhook, reduced to its IDs (issue.ts, `issueFacts`): judged against what the
+  // An Issue webhook, reduced to its IDs (linear/issue.ts, `issueFacts`): judged against what the
   // relay knows of Tolkster (state.ts, `tolkstersIssues`), then its machines' events
   // ingested, its triage ask made and its context asked of its store, in that order, with
   // the commands sent and the alarm brought forward once. Throws when one fails, skipping
@@ -296,7 +297,7 @@ export class Relay extends DurableObject<LinearApp> {
   // A signed session event: Tolkster's app user ID and the session's issue recorded, for
   // Issue webhooks to be judged against (state.ts, `recordSessionEvent`), and, when `ask`,
   // whether Tolkster delegated the issue to itself, as a sub-issue of one it works through:
-  // the Worker then acknowledges the session Linear starts for it (index.ts). A record that
+  // the Worker then acknowledges the session Linear starts for it (linear/ingress.ts). A record that
   // fails costs only the filter's knowledge, and never the answer: an issue it didn't record
   // is judged by its payload alone.
   async sessionEvent(appUserId: string | null, issueId: string | null, ask: boolean): Promise<boolean> {
@@ -651,4 +652,9 @@ function startedIn(report: Extract<Report, { report: "commandResult" }>): { id: 
   if (report.result !== "ok") return null;
   const worktree = (report.detail as { worktree?: { id?: unknown; branch?: unknown; repo?: unknown } | null }).worktree;
   return worktree && typeof worktree.id === "string" && WORKTREE_ID.test(worktree.id) ? { ...worktree, id: worktree.id } : null;
+}
+
+// The owner's relay: the one Durable Object every route that reaches it writes to.
+export function ownerRelay(env: { RELAY: DurableObjectNamespace<Relay>; OWNER_USER_ID: string }): DurableObjectStub<Relay> {
+  return env.RELAY.get(env.RELAY.idFromName(env.OWNER_USER_ID));
 }

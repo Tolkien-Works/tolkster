@@ -157,7 +157,7 @@ pub fn state_of(state: StateType) -> &'static str {
     }
 }
 
-// As the Worker's ingress tells them apart (src/worker/events.ts, `fromSession`): the owner's
+// As the Worker's ingress tells them apart (src/worker/linear/events.ts, `fromSession`): the owner's
 // mention or delegation, a reply on a note of Tolkster's, and the chain's, which Tolkster's
 // own delegation of the issue opens. None for anyone else's, an automation's included: the
 // Worker refused it, and the machine counts every session it is sent toward which one a

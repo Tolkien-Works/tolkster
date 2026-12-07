@@ -8,9 +8,9 @@ the owner. `tolkster setup` sets its secret and the Worker's address ([Set it up
 
 ## Webhooks
 
-Each delivery is verified, mapped to events (`src/worker/events.ts`) and handed to the relay's
+Each delivery is verified, mapped to events (`src/worker/linear/events.ts`, `src/worker/events.ts`) and handed to the relay's
 `ingest`, which puts each through the intake ([Events](state-machine.md#events)): it correlates
-the event with its issue, drops a redelivery, and writes the event and the machines' step on it
+each with its issue, drops a redelivery, and writes the event and the machines' step on it
 in one storage write; the commands that step queued are sent once the write lands. An event
 leaves **no Linear or GitHub text** behind: IDs, enums, numbers and times.
 

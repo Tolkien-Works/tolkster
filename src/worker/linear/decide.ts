@@ -1,6 +1,6 @@
 import type { AgentSessionEventWebhookPayload } from "@linear/sdk/webhooks";
-import type { ActivityInput } from "../shared/linear.ts";
-import { phrase } from "../shared/voice.ts";
+import type { ActivityInput } from "../../shared/linear.ts";
+import { phrase } from "../../shared/voice.ts";
 
 // The Worker never does the work. It only answers inside Linear's ten-second window so
 // the session is not marked unresponsive, and hands the owner's session or prompt to the
@@ -137,7 +137,7 @@ export type Presence = "listening" | "away" | "unknown";
 // `deadlineMs` or not at all: a relay that fails or is slow leaves the decision's own
 // acknowledgement, so it never holds the Worker past Linear's ten seconds. A refusal
 // carries no request and asks nothing. Presence changes the wording only: the event is the
-// same either way (index.ts, `act`).
+// same either way (ingress.ts, `act`).
 export async function acknowledgement(decision: Decision, listening: () => Promise<boolean>, deadlineMs: number): Promise<{ activity: ActivityInput; presence: Presence | null }> {
   if (!decision.request) return { activity: decision.activity, presence: null };
   const presence = await within(deadlineMs, listening).then((heard) => (heard === null ? "unknown" : heard ? "listening" : "away"), () => "unknown" as const);

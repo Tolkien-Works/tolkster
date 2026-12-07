@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import type { AgentSessionEventWebhookPayload } from "@linear/sdk/webhooks";
-import { acknowledgement, AWAY, decide, NO_ISSUE, NOT_OWNER } from "../src/worker/decide.ts";
+import { acknowledgement, AWAY, decide, NO_ISSUE, NOT_OWNER } from "../src/worker/linear/decide.ts";
 import { phrase, phrases } from "../src/shared/voice.ts";
 
 const OWNER = "owner-user-id";

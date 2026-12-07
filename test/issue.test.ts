@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fromIssue as issueEvents } from "../src/worker/events.ts";
-import { contextAsked, describeIssue, issueFacts, type IssuePayload, issueIds, triageAsked } from "../src/worker/issue.ts";
+import { fromIssue as issueEvents } from "../src/worker/linear/events.ts";
+import { contextAsked, describeIssue, issueFacts, type IssuePayload, issueIds, triageAsked } from "../src/worker/linear/issue.ts";
 
 const AT = "2026-09-28T00:00:00.000Z";
 const ID = "22f14dcb-a0e9-4ad5-bc3b-7896c9f14212";

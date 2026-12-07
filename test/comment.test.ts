@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeComment, fromComment } from "../src/worker/comment.ts";
+import { describeComment, fromComment } from "../src/worker/linear/comment.ts";
 
 const AT = "2026-09-28T00:00:00.000Z";
 const OWNER = "7c1d9e20-4b3a-4f58-9a61-0d2e8f3b5c4c";

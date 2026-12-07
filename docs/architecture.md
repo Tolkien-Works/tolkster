@@ -11,10 +11,10 @@ Claude worker --> `tolkster messages` / `activity` --> the session in Linear, as
 ```
 
 - **The Worker** (`src/worker`, TypeScript on Cloudflare) verifies each webhook and
-  turns it into events, IDs only. Linear marks a session unresponsive without a first
-  activity within 10 s, and the workstation may be asleep, so the Worker answers for it
-  with a fixed phrase ([voice](voice.md), [Realtime](realtime.md)). Anyone but
-  the owner is refused.
+  turns it into events in its tracker's adapter (`src/worker/linear/`). Linear marks a
+  session unresponsive without a first activity within 10 s, and the workstation may
+  sleep, so the Worker answers with a fixed phrase ([voice](voice.md),
+  [Realtime](realtime.md)). Anyone but the owner is refused.
 - **The Durable Object** decides. Each issue's events go through the intake, which
   drops redeliveries, to its request and work machines; the coordinator holds what
   crosses issues (the slots, the blockers, the open PRs), and the triage machine starts

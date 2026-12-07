@@ -93,7 +93,7 @@ export const MISSING_KEEP_MS = 60 * 60 * 1000;
 // just before it delegates: the sub-issue and its parent, by Linear id, the owner's (or an
 // earlier delegation's) session on the parent that asked, and when. The session Linear then
 // starts on the sub-issue is Tolkster's own, not the owner's, and this is what lets it be
-// trusted: the Worker acknowledges it (index.ts), and `tolkster` still checks the parent,
+// trusted: the Worker acknowledges it (linear/ingress.ts), and `tolkster` still checks the parent,
 // fresh from Linear, before acting. Kept per sub-issue for DELEGATION_KEEP_MS.
 export type Delegation = { issueId: string; parentIssueId: string; sessionId: string; at: string };
 
@@ -450,7 +450,7 @@ export async function forgetGone(storage: Storage, worktreeId: string, missingMs
   return true;
 }
 
-// What a signed AgentSessionEvent tells the Issue webhook filter (issue.ts, `fromIssue`):
+// What a signed AgentSessionEvent tells the Issue webhook filter (linear/events.ts, `fromIssue`):
 // Tolkster's app user ID, rewritten only when it differs, and that the session's issue has
 // a Tolkster session, refreshed at most once per SESSION_ISSUE_REFRESH_MS. IDs and a time only.
 export async function recordSessionEvent(storage: Storage, appUserId: string, issueId: string | null, nowMs: number): Promise<void> {
