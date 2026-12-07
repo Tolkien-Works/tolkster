@@ -347,18 +347,27 @@ impl Tracker for LinearApp<'_> {
 // host's worktrees may be on both. Linear's in one read (`sessions::tolksters_issues`), each
 // story alone (`shortcut::read::now`), keyed as asked. A story that can't be read, deleted or
 // with Shortcut uninstalled, is left out, as Linear leaves out an issue it can't find: its
-// worktree is kept, and the rest of the host's reap goes on.
+// worktree is kept, and the rest of the host's reap goes on. A spent budget or an outage
+// fails the read, so a reap waiting on it is tried again rather than done.
 pub fn tolksters_of(agent: &Agent, identifiers: &[IssueKey], owner_id: &str) -> Result<Tolksters, Error> {
     let (stories, issues): (Vec<&IssueKey>, Vec<&IssueKey>) = identifiers.iter().partition(|key| key.tracker() == plain::Tracker::Shortcut);
     let issues: Vec<IssueKey> = issues.into_iter().cloned().collect();
     let mut tolksters = if issues.is_empty() { Tolksters::new() } else { sessions::tolksters_issues(agent, &issues, owner_id)? };
-    let Some(Ok(install)) = (!stories.is_empty()).then(|| shortcut::install(agent, None)) else { return Ok(tolksters) };
+    let Some(install) = (if stories.is_empty() { None } else { passing(shortcut::install(agent, None))? }) else { return Ok(tolksters) };
     for key in stories {
-        if let Some(now) = shortcut::story(agent, key.as_str()).ok().and_then(|story| shortcut::read::now(&story, &install)) {
+        if let Some(now) = passing(shortcut::story(agent, key.as_str()))?.and_then(|story| shortcut::read::now(&story, &install)) {
             tolksters.insert(key.to_string(), now);
         }
     }
     Ok(tolksters)
+}
+
+// A read that failed for good as None; a spent budget or an outage as the error.
+fn passing<T>(read: Result<T, Error>) -> Result<Option<T>, Error> {
+    match read {
+        Err(error @ (Error::RateLimited { .. } | Error::Unavailable(_))) => Err(error),
+        read => Ok(read.ok()),
+    }
 }
 
 // Shortcut as the agent app, for `listen`'s commands on a story and a story's worker's setup:
