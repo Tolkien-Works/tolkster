@@ -112,7 +112,7 @@ Each of these waits for the next event that reaches it, or for the owner:
 ## What is done
 
 In `command.rs`, `command/` and `executor.rs`, each command for the issue it names. Commands reach
-Linear, Orca, the records and GitHub only through the ports of `ports.rs`, which answer
+the tracker, Orca, the records and GitHub only through `ports.rs`'s ports, which answer
 typed facts; tests run them on the fakes of `ports/fake.rs`.
 
 - **`stopWorker`, `stopTurn`:** a turn's stop takes the checkouts' lock, so a turn opening
