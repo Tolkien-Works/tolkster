@@ -160,13 +160,14 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
     } finally {
       // A refused event wrote no map, so the issue and turn are the event's own.
       const asked = new Map(events.flatMap((e) => ("sessionId" in e ? [[e.sessionId, e] as const] : [])));
-      await tellRefused(refused, (session) => this.respond(asked.get(session)?.issueId ?? null, session, asked.get(session)?.turn ?? null, `refused:${session}`, NOT_HELD, "refusal_failed"));
+      await tellRefused(refused, (session) => this.respond(asked.get(session)?.issueId ?? null, session, asked.get(session)?.turn ?? null, `refused:${asked.get(session)?.deliveryId}`, NOT_HELD, "refusal_failed"));
     }
   }
 
   // A response the Durable Object posts itself on a session, through its tracker's own app: Linear's
   // for a Linear issue, the Shortcut install's for a story, in the turn `turn` names. Whether it
-  // was posted; never throws. `key` makes a repeat on Shortcut post nothing more.
+  // was posted; never throws. `key` makes a repeat on Shortcut post nothing more, so it must be the
+  // same on every attempt at one post (an away notice's own key, not its command's ID).
   private async respond(issueId: string | null, sessionId: string, turn: number | null, key: string, body: string, failure: string): Promise<boolean> {
     if (issueId === null || !isShortcutKey(issueId)) return withToken(this.env, sessionId, failure, (token) => createActivity(token, { agentSessionId: sessionId, content: { type: "response", body } }));
     try {
@@ -646,7 +647,7 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
     // A resend's, once its result landed after all, or once `listen` has connected, says
     // nothing: the latter fails, clearing its key for a later absence.
     if (!s.queue.some((q) => q.id === c.id)) return;
-    const said = s.away && (kindOf(s, session) === "note" || (await this.respond(c.issue, session, await sessionTurn(this.ctx.storage, session), `away:${c.id}`, AWAY, "away_failed")));
+    const said = s.away && (kindOf(s, session) === "note" || (await this.respond(c.issue, session, await sessionTurn(this.ctx.storage, session), typeof c.params.key === "string" ? c.params.key : `away:${c.id}`, AWAY, "away_failed")));
     if (s.away) (said ? info : warn)("away_said", { sessionId: session, issueId: c.issue, said });
     const pending: Command[] = [];
     try {

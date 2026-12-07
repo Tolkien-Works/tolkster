@@ -10,8 +10,8 @@ triage, chains, blockers, priority and the rebuild are Linear's alone.
   by its `stop` signal, a stop. Shortcut opens a session per assignment, so an assigned
   session carries its delegation, at its own time. The Worker answers with the phrases of [voice](voice.md) as
   an ephemeral thought, or AWAY as a response, posted in the session's `turn`. The relay's
-  own posts (AWAY at a `quiet` deadline, the chain refusal) use the newest turn the intake kept,
-  and with none, or no install, post nothing.
+  own posts (AWAY at `quiet`, the chain refusal) use the newest turn kept or the refused
+  event's, and without one, or the install, post nothing.
 - **Observer deliveries** say who took the agent off a story and where the story moved. They
   fan out every change in the workspace, so only a story's `owners` or `workflow_state`
   change reaches the relay.
