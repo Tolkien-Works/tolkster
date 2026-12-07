@@ -164,7 +164,7 @@
     "readCommentGone": { "comment": { "kind": "gone", "newestOwnerAt": null, "state": "open" } }
   },
   "commands": [
-    { "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 3, "urgent": false, "args": {} },
+    { "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 3, "urgent": false, "args": { "sessionId": "s-1" } },
     { "type": "command", "id": "c-2", "kind": "startWorker", "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 4, "urgent": false, "args": { "sessionId": "s-1", "orchestrate": true } },
     { "type": "command", "id": "c-20", "kind": "startWorker", "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 4, "urgent": false, "args": { "sessionId": "s-1", "orchestrate": false, "host": "mac" } },
     { "type": "command", "id": "c-3", "kind": "deliverMessage", "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 5, "urgent": false, "args": { "worktreeId": "r1::D:/wt/tw-1", "sessionId": "s-1" } },

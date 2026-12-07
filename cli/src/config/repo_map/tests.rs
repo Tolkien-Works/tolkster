@@ -87,7 +87,8 @@ fn a_project_two_entries_match_by_id_and_by_name_has_no_repo() {
 }
 
 // A Shortcut story has no team or project: one of its custom-field values reaches an entry
-// listing it, and values in two entries reach none.
+// listing it; values in two entries reach none, but are the owner's choices, unless a
+// project or team rule matches first.
 #[test]
 fn a_story_reaches_the_repo_whose_entry_lists_one_of_its_values() {
     let repos = map(json!({ "Plan Portal": { "values": ["v-maint", "v-support"] }, "Site": { "values": ["v-site"], "teams": ["WEB"] } }));
@@ -98,6 +99,12 @@ fn a_story_reaches_the_repo_whose_entry_lists_one_of_its_values() {
     assert!(repos.claims(&story(&["v-site"])));
     assert_eq!(resolve(&repos, &story(&["v-other"])), None);
     assert!(!repos.claims(&story(&[])));
+    assert_eq!(repos.choices(&story(&["v-maint", "v-site"])), ["Plan Portal", "Site"]);
+    assert!(repos.choices(&story(&["v-maint", "v-support"])).is_empty());
+    assert!(repos.choices(&Place { team: Some("WEB".into()), ..story(&["v-maint", "v-site"]) }).is_empty());
+    let shared = map(json!({ "Villages": { "values": ["v-dcm"] }, "Villages Admin": { "values": ["V-DCM"] } }));
+    assert_eq!(shared.choices(&story(&["v-dcm"])), ["Villages", "Villages Admin"]);
+    assert_eq!(resolve(&shared, &story(&["v-dcm"])), None);
 }
 
 #[test]
@@ -128,8 +135,6 @@ fn two_entries_claiming_a_project_or_a_team_is_a_config_error() {
     assert!(project.contains("project \"web\""), "{project}");
     let team = error(json!({ "Site": { "teams": ["WEB"] }, "Plan Portal": { "teams": ["web"] } }));
     assert!(team.contains("team \"web\""), "{team}");
-    let value = error(json!({ "Site": { "values": ["v-1"] }, "Plan Portal": { "values": ["V-1"] } }));
-    assert!(value.contains("value \"v-1\""), "{value}");
 }
 
 #[test]

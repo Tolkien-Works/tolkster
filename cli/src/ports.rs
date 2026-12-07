@@ -146,6 +146,9 @@ pub trait Calls {
 pub trait Tracker {
     // The session as Linear has it now, with its issue, and no prompts or record.
     fn session(&self, session_id: &Id) -> Result<Session, Error>;
+    // `session` with its newest prompts, ten of them, and their text, read only for
+    // the owner's pick of a story's repo (`request::routed_repo`).
+    fn prompts(&self, session_id: &Id) -> Result<Session, Error>;
     // `session` with Tolkster's record of its conversation.
     fn session_with_record(&self, session_id: &Id) -> Result<Session, Error>;
     // The ID of the issue the session is on: None when it is on none.

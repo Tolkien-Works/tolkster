@@ -241,11 +241,12 @@ function narrowedOrKept(s: Store, read: IssueRead["sessions"][number]): void {
 
 // What a readIssue result holds that no event carries: repo and sessions by the
 // issue's `updatedAt`, and which issues block it or are its sub-issues by when the read was
-// sent. Who delegated, its state and parent, its priority and its parent's, and each member's
+// sent; at the same `updatedAt`, a repo found wins, as the owner's pick of a story's repo is
+// read from a session, which doesn't move the story's clock. Who delegated, its state and parent, its priority and its parent's, and each member's
 // state are the events the read shows (step.ts).
 export function mergeReadOnly(s: Store, read: IssueRead, sentMs: number): void {
   const f = s.facts;
-  if (f.repo === null || f.repo.at < read.updatedAt) f.repo = { value: read.repo, at: read.updatedAt };
+  if (f.repo === null || f.repo.at < read.updatedAt || (f.repo.at === read.updatedAt && read.repo !== null)) f.repo = { value: read.repo, at: read.updatedAt };
   for (const sess of read.sessions) narrowedOrKept(s, sess);
   f.blockers = { ...readSet(f.blockers, read.blockers, sentMs), more: f.blockers !== null && f.blockers.sentMs > sentMs ? f.blockers.more : read.moreBlockers };
   f.children = { ...readSet(f.children, read.children, sentMs), more: f.children !== null && f.children.sentMs > sentMs ? f.children.more : read.moreChildren };

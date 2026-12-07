@@ -64,6 +64,8 @@ fn the_contract_fixture_has_every_kind_of_command_and_each_reads() {
         assert!(command.order.is_ok(), "{}: {:?}", command.id, command.order);
     }
     let by_id = |id: &str| commands.iter().find(|c| c.id == id).unwrap();
+    // The request's session a read carries, where the owner picks a story's repo (route.ts).
+    assert_eq!(by_id("c-1").order, Ok(Order::ReadIssue { session_id: Some("s-1".into()) }));
     let worktree = WorktreeId::from("r1::D:/wt/tw-1");
     // The wait a queued request's command carries, which the Worker's `queued` sends.
     let queued = by_id("c-13").queued.as_ref().unwrap();
@@ -227,13 +229,14 @@ fn only_a_command_parses_as_one_and_its_args_must_be_plain() {
     assert_eq!(order("stopTurn", json!({ "sessionId": "c-root", "thread": true })), Ok(Order::StopTurn { session_id: "c-root".into(), thread: true, idle: false }));
     // A read sent once more, after one failed, is the same read.
     assert_eq!(order("readComment", json!({ "commentId": "cm-1", "again": true })), Ok(Order::ReadComment { comment_id: "cm-1".into() }));
+    assert_eq!(order("readIssue", json!({ "sessionId": "s-1" })), Ok(Order::ReadIssue { session_id: Some("s-1".into()) }));
     let unplain = json!({ "type": "command", "id": "c 1", "kind": "readIssue", "issueId": "linear:0a1b-2c", "identifier": "TW-1", "version": 1 });
     assert!(parse_command(&unplain).unwrap().is_err());
     // An issue's key names its tracker: a bare ID is refused, and a story's command carries its
     // number, and its result names the story back.
     assert!(parse_command(&json!({ "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "0a1b-2c", "identifier": "TW-1", "version": 1 })).unwrap().is_err());
     let story = parse_command(&json!({ "type": "command", "id": "c-1", "kind": "readIssue", "issueId": "shortcut:42", "identifier": "sc-42", "version": 1 })).unwrap().unwrap();
-    assert_eq!((story.issue_id.as_str(), story.identifier.as_str(), story.issue.tracker(), story.order.clone()), ("42", "sc-42", Some(Tracker::Shortcut), Ok(Order::ReadIssue)));
+    assert_eq!((story.issue_id.as_str(), story.identifier.as_str(), story.issue.tracker(), story.order.clone()), ("42", "sc-42", Some(Tracker::Shortcut), Ok(Order::ReadIssue { session_id: None })));
     // A key and an identifier that name different issues end `failed`: the key picks the
     // tracker, the identifier the worktree.
     for (key, identifier) in [("shortcut:42", "TW-42"), ("shortcut:42", "sc-43"), ("linear:0a1b-2c", "sc-42")] {

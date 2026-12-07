@@ -112,7 +112,9 @@ function args(c: Command, s: Store): Record<string, unknown> {
   const requestedBy = s.work?.requestedBy?.session ?? null;
   const pr = f.pr === null ? {} : { repo: f.pr.repo, number: f.pr.number };
   switch (c.kind) {
+    // The request's session, where the owner picks a story's repo (`request::routed_repo`).
     case "readIssue":
+      return c.machine in s.sessions ? { sessionId: c.machine } : {};
     case "startContext":
       return {};
     case "startWorker":

@@ -94,7 +94,7 @@ fn bad_input_is_a_usage_error_not_a_request_linear_would_reject() {
 #[test]
 fn an_elicitation_offers_fixed_options_by_name() {
     let input = parse_activity(&argv(&["s1", "elicitation", "--body", "x", "--option", "go", "--option", "skip"]), no_file).unwrap();
-    assert_eq!(input.options, vec![&voice::GO, &voice::SKIP]);
+    assert_eq!(input.options, vec![voice::GO.clone(), voice::SKIP.clone()]);
     let usage = |args: &[&str]| match parse_activity(&argv(args), no_file) {
         Err(Error::Usage(message)) => message,
         other => panic!("{other:?}"),

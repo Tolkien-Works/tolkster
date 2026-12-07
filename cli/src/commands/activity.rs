@@ -139,20 +139,20 @@ fn parse_input(parsed: &Parsed, read_body: impl FnOnce(&str) -> Result<String, E
 
 // `--option`s by name, from voice.rs's fixed choices, so no label is built from Linear text.
 // Each value once: two options that send the same reply would be one button twice.
-fn options(parsed: &Parsed, kind: ActivityType) -> Result<Vec<&'static Choice>, Error> {
+fn options(parsed: &Parsed, kind: ActivityType) -> Result<Vec<Choice>, Error> {
     let names = parsed.list("option");
     if !names.is_empty() && kind != ActivityType::Elicitation {
         return Err(Error::Usage("--option applies only to elicitation".into()));
     }
-    let mut options: Vec<&'static Choice> = vec![];
+    let mut options: Vec<Choice> = vec![];
     for name in names {
         let Some(choice) = voice::choice(name) else {
-            return Err(Error::Usage(format!("option must be one of: {}", voice::CHOICES.map(|c| c.name).join(", "))));
+            return Err(Error::Usage(format!("option must be one of: {}", voice::CHOICES.map(|c| c.name.as_ref()).join(", "))));
         };
         if options.iter().any(|o| o.value == choice.value) {
             return Err(Error::Usage(format!("option {name} sends the same reply as another one given")));
         }
-        options.push(choice);
+        options.push(choice.clone());
     }
     Ok(options)
 }

@@ -39,12 +39,12 @@ use crate::scheduler::{Acted, answer, turn_ended, watch_terminal};
 use crate::sessions::HISTORIES_PER_READ;
 use crate::state::new_token;
 use crate::converse::{self, InThread};
-use crate::plain::{Id, IssueKey, Time, TrackedId, WorktreeId};
+use crate::plain::{self, Id, IssueKey, Time, TrackedId, WorktreeId};
 use crate::hosts::{self, Pacing};
 use crate::trace::{self, Triage, Work};
 use crate::triage::{self, Opened};
 
-use notice::{notice_text, say};
+use notice::{notice_text, say, which_repo};
 
 pub fn carry_out(agent: &Agent, shared: &Arc<Shared>, command: &Command, beat: &dyn Fn()) -> Acted {
     let mut error_kind = None;
@@ -151,7 +151,7 @@ fn waits(config: &Config, pacing: &Pacing, on: &[String]) -> Option<Waits> {
 
 fn carried(config: &Config, ports: &mut Ports, command: &Command, order: &Order, beat: &dyn Fn()) -> Result<Finished, Error> {
     match order {
-        Order::ReadIssue => read::read_issue(config, ports, command),
+        Order::ReadIssue { session_id } => read::read_issue(config, ports, command, session_id.as_ref()),
         Order::StartWorker { session_id, orchestrate, worktree_id, host } => executor::start(config, ports, command, session_id, *orchestrate, worktree_id.as_ref(), host.as_deref()),
         Order::ResumeWorker { session_id, why } => executor::resume(config, ports, command, session_id, *why),
         Order::StartTurn { session_id, thread: false, request, after } => executor::turn(config, ports, command, session_id, request.as_ref(), after.as_ref()),
@@ -179,6 +179,11 @@ fn carried(config: &Config, ports: &mut Ports, command: &Command, order: &Order,
             let Some(session_id) = session_id else { return Ok(Finished::ok(json!({}))) };
             if !thread {
                 session_on_issue(ports, command, session_id)?;
+            }
+            if *notice == Notice::NoRepo && !*thread && command.identifier.tracker() == plain::Tracker::Shortcut
+                && let Some(asked) = which_repo(config, ports, command, session_id)?
+            {
+                return Ok(asked);
             }
             let (kind, body) = notice_text(*notice, &ports.tracker.identifiers(blockers)?, *pr, *rounds);
             let stalled = (*notice == Notice::Stalled).then_some(through.as_deref()).flatten();

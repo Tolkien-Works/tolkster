@@ -183,6 +183,7 @@ pub const COULDNT_START: &str = "I couldn't get started on this.";
 pub const COULDNT_RESUME: &str = "I couldn't pick up this review.";
 pub const ORCA_FAILED: &str = "Something broke on my side, so ";
 pub const TRY_AGAIN: &str = " Reply here and I'll try again.";
+pub const WHICH_REPO: &str = "This story's code covers more than one repo. Which one is it for?";
 pub const NO_REPO: &str = "I can't tell which repo this is for. Map its project or team to a repo, or put it in a project named after one, then ask me again.";
 
 pub fn couldnt(what: &str, orca: bool) -> String {
@@ -190,10 +191,10 @@ pub fn couldnt(what: &str, orca: bool) -> String {
 }
 
 // The options an elicitation offers (`crate::tracker::Choice`).
-pub static GO: Choice = Choice { name: "go", label: "Go", value: "go" };
-pub static APPROVE: Choice = Choice { name: "approve", label: "Approve plan", value: "go" };
-pub static SKIP: Choice = Choice { name: "skip", label: "Skip it", value: "skip it" };
-pub static RETRY: Choice = Choice { name: "retry", label: "Try again", value: "try again" };
+pub static GO: Choice = Choice::of("go", "Go", "go");
+pub static APPROVE: Choice = Choice::of("approve", "Approve plan", "go");
+pub static SKIP: Choice = Choice::of("skip", "Skip it", "skip it");
+pub static RETRY: Choice = Choice::of("retry", "Try again", "try again");
 pub static CHOICES: [&Choice; 4] = [&GO, &APPROVE, &SKIP, &RETRY];
 
 pub fn choice(name: &str) -> Option<&'static Choice> {

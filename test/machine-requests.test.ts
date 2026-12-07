@@ -793,3 +793,20 @@ test("a note's thread's warm turn is handed a reply, and one landing as it close
   const cold = ended.store.queue.findLast((c) => c.kind === "startTurn")!;
   assert.deepEqual([ended.req, cold.params], ["claimed", { request: T2, thread: true }]);
 });
+
+// The owner's pick of a story's repo is read from a session, which doesn't move the story's
+// clock: at the same `updatedAt` a repo found replaces none, a none never replaces one, and a
+// newer clock decides either way.
+test("a read's repo replaces the one held at a newer clock, or at the same one when it found a repo", () => {
+  const readOf = (repo: string | null, updatedAt: string): IssueRead => ({ updatedAt, delegate: "owner", state: "open", triage: false, stateChangedAt: T0, priority: 0, blockers: [], moreBlockers: false, parent: null, children: [], moreChildren: false, repo, sessions: [] });
+  const s = given({});
+  s.facts.repo = { value: null, at: T1 };
+  mergeReadOnly(s, readOf("Villages", T1), NOW);
+  assert.deepEqual(s.facts.repo, { value: "Villages", at: T1 });
+  mergeReadOnly(s, readOf(null, T1), NOW);
+  assert.equal(s.facts.repo?.value, "Villages");
+  mergeReadOnly(s, readOf("Villages Admin", T0), NOW);
+  assert.equal(s.facts.repo?.value, "Villages");
+  mergeReadOnly(s, readOf(null, T2), NOW);
+  assert.deepEqual(s.facts.repo, { value: null, at: T2 });
+});

@@ -21,6 +21,8 @@ triage, chains and the rebuild are Linear's alone.
   types are only unstarted, started and done. A state not in it makes no event.
 - **A story's repo** is the [`repos`](setup.md#6-orca-repos-and-tolkster-listen) entry
   listing one of its custom-field value IDs, read afresh at each action, never from a delivery.
+  Values reaching several entries ask which instead of `noRepo`'s error, the options those
+  repos' names: the request ends, holding no slot, and the owner's reply starts it there.
 - **A refused assignment** leaves the agent among the story's owners, and no rebuild reads
   stories: the owner unassigns and reassigns it.
 - **The install** is OAuth, for one workspace. `/oauth/shortcut/callback` trades the code
@@ -63,5 +65,7 @@ The Worker secrets are `ShortcutEnv`'s. Unset, the webhook and the install answe
   story's ID) fails its call, never reads as empty.
 - The CLI resends a Shortcut call only when it is a read, a keyed activity or a versioned
   PATCH: never a comment.
+- Among several repos, only the owner's newest prompt in the request's session naming one
+  picks it.
 - An install for any workspace but `SHORTCUT_WORKSPACE_ID` is refused, and the tokens never
   reach a log line.

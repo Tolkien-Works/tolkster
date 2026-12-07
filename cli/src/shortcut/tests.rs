@@ -61,7 +61,7 @@ fn an_activity_goes_in_its_turn_by_its_key() {
     // Only progress may be ephemeral.
     let response = ActivityInput::text("s", ActivityType::Response, "done", true);
     assert!(activity_body(&response, 1, "k").get("ephemeral").is_none());
-    let asked = ActivityInput { options: vec![&crate::tracker::Choice { name: "go", label: "Go", value: "go" }], ..ActivityInput::text("s", ActivityType::Elicitation, "?", false) };
+    let asked = ActivityInput { options: vec![crate::tracker::Choice::of("go", "Go", "go")], ..ActivityInput::text("s", ActivityType::Elicitation, "?", false) };
     let body = activity_body(&asked, 1, "k");
     assert_eq!((&body["signal"], &body["signal_metadata"]), (&json!("select"), &json!({ "options": [{ "label": "Go", "value": "go" }] })));
 }

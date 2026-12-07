@@ -234,3 +234,27 @@ fn a_queued_wait_is_said_again_only_when_it_changes() {
     assert!(said.changed("TW-9001", "t1 Blockers b-1 b-2".into()));
     assert!(said.changed("TW-9002", "t1 Blockers b-1 b-2".into()));
 }
+
+// A story whose value reaches several repos is asked which in place of `noRepo`'s error, its
+// options those repos' names from config; a story whose value reaches none, or an issue, gets
+// the error.
+#[test]
+fn a_story_with_several_repos_is_asked_which_in_place_of_no_repo() {
+    let mut config = fake::config(&briefs("which-repo"));
+    config.repos = crate::config::repo_map::RepoMap::from_config(Some(&json!({ "Villages": { "values": ["v-dcm"] }, "Villages Admin": { "values": ["v-dcm"] } }))).unwrap();
+    let (_, records, world) = fakes();
+    let notice = |id: &str, identifier: &str, issue_id: &str| {
+        let posted = Order::PostNotice { session_id: Some("s1".into()), thread: false, notice: Notice::NoRepo, blockers: Vec::new(), pr: None, rounds: None, through: None };
+        Command { kind: Kind::PostNotice, issue_id: issue_id.into(), identifier: identifier.into(), ..super::order(id, posted) }
+    };
+    let story = |values: &[&str]| Issue { id: "42".into(), identifier: "sc-42".into(), place: crate::config::repo_map::Place { values: values.iter().map(|v| v.to_string()).collect(), ..Default::default() }, ..issue() };
+    let on = |issue: Issue| fake::Linear::with(vec![Session { issue: Some(issue), ..session(Vec::new()) }]);
+    let shared = on(story(&["v-dcm"]));
+    carried(&config, &shared, &records, &mut fake::Orca::on(&world), &notice("c-1", "sc-42", "42")).unwrap();
+    let asked = shared.posted("elicitation");
+    assert_eq!((asked.len(), asked[0].body.as_str(), asked[0].options.clone()), (1, voice::WHICH_REPO, vec!["Villages".to_string(), "Villages Admin".to_string()]));
+    for (linear, identifier, issue_id) in [(on(story(&["v-other"])), "sc-42", "42"), (fake::Linear::with(vec![session(Vec::new())]), "TW-1", "i1")] {
+        carried(&config, &linear, &records, &mut fake::Orca::on(&world), &notice("c-2", identifier, issue_id)).unwrap();
+        assert_eq!((linear.posted("elicitation").len(), linear.posted("error").len()), (0, 1));
+    }
+}

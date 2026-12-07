@@ -3,7 +3,8 @@
 use serde_json::json;
 
 use crate::error::Error;
-use crate::tracker::{ActivityInput, ActivityType};
+use crate::config::Config;
+use crate::tracker::{ActivityInput, ActivityType, Choice};
 use crate::machine::{Command, Finished, Notice};
 use crate::plain::Id;
 use crate::ports::Ports;
@@ -38,6 +39,20 @@ fn reply(ports: &Ports, command: &Command, session_id: &Id, thread: &Thread, sta
     let key = stalled.map_or_else(|| post_key(command), |through| answer_key(&thread.root, through));
     ports.tracker.reply_once(&command.issue_id, session_id, &body, &key)?;
     Ok(Finished::ok(json!({})))
+}
+
+// In place of `noRepo`'s error, a story whose values reach several repos asks which, its
+// options those repos' display names from config (`request::routed_repo` takes the reply):
+// None when they don't. The story holds no slot while it waits: the request is done.
+pub(super) fn which_repo(config: &Config, ports: &Ports, command: &Command, session_id: &Id) -> Result<Option<Finished>, Error> {
+    let choices = config.repos.choices(&ports.tracker.issue(&command.identifier)?.issue.place);
+    if choices.is_empty() {
+        return Ok(None);
+    }
+    let options = choices.into_iter().map(|repo| Choice { name: repo.to_string().into(), label: repo.to_string().into(), value: repo.to_string().into() }).collect();
+    let input = ActivityInput { options, ..ActivityInput::text(session_id, ActivityType::Elicitation, voice::WHICH_REPO, false) };
+    ports.tracker.post_once(&post_key(command), input)?;
+    Ok(Some(Finished::ok(json!({}))))
 }
 
 // Its activity ID is made from the command's, so a command run again doesn't say it twice.
