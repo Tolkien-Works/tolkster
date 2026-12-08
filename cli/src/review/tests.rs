@@ -103,13 +103,13 @@ fn the_pickup_and_the_line_are_safe_to_type() {
     assert_eq!(picked_up(7, None, Round::Review { last: true }), "review feedback, failing checks or a rebase on PR #7, its last round");
     assert_eq!(picked_up(7, Some("2878d3d"), Round::Rebase), "a rebase on PR #7 at 2878d3d");
     let rebase = line(7, &"TW-1".into(), &"s1".into(), Round::Rebase).unwrap();
-    assert_eq!(rebase.as_str(), "PR #7 needs a rebase. Read the file TW-1-rebase.md beside your task brief in full, then rebase it as it says. Report in Linear session s1.");
+    assert_eq!(rebase.as_str(), "PR #7 needs a rebase. Read the file TW-1-rebase.md beside your task brief in full, then rebase it as it says. Report in session s1.");
     for last in [false, true] {
         let l = line(7, &"TW-1".into(), &"s1".into(), Round::Review { last }).unwrap();
         // It names the round brief written beside the work brief.
         assert!(l.starts_with("PR #7 has new review feedback, failing checks or needs a rebase. Read the file TW-1-round.md beside your task brief in full, then address them as it says, reading them with tolkster pr feedback --pr 7 --session s1 and tolkster pr checks --pr 7."), "{l}");
         assert_eq!(l.contains("This is the last review round: fix only blocking findings and file the rest, as the file TW-1-last-round.md beside your task brief says."), last);
-        assert!(l.ends_with(" Report in Linear session s1."));
+        assert!(l.ends_with(" Report in session s1."));
         assert!(!l.contains(['`', '"', '$', '\'', '\n']));
     }
 }

@@ -152,7 +152,7 @@ pub fn line(number: u64, identifier: &IssueKey, session_id: &Id, round: Round) -
             instructions = instructions(number, identifier, session_id, last),
         ),
         Round::Rebase => format!(
-            "PR #{number} needs a rebase. Read the file {brief}.md beside your task brief in full, then rebase it as it says. Report in Linear session {session_id}.",
+            "PR #{number} needs a rebase. Read the file {brief}.md beside your task brief in full, then rebase it as it says. Report in session {session_id}.",
             brief = Beside::Rebase.name(identifier),
         ),
     })
@@ -161,7 +161,7 @@ pub fn line(number: u64, identifier: &IssueKey, session_id: &Id, round: Round) -
 // What `line` and `fresh` share for a review round.
 fn instructions(number: u64, identifier: &IssueKey, session_id: &Id, last: bool) -> String {
     let last = if last { format!(" This is the last review round: {}", last_round(identifier)) } else { String::new() };
-    format!("reading them with tolkster pr feedback --pr {number} --session {session_id} and tolkster pr checks --pr {number}.{last} Report in Linear session {session_id}.")
+    format!("reading them with tolkster pr feedback --pr {number} --session {session_id} and tolkster pr checks --pr {number}.{last} Report in session {session_id}.")
 }
 
 impl From<Round> for Beside {
@@ -178,7 +178,7 @@ impl From<Round> for Beside {
 pub fn fresh(number: u64, identifier: &IssueKey, task: &Path, brief: &Path, session_id: &Id, round: Round) -> String {
     let (what, ask) = match round {
         Round::Review { last } => ("a review round of", format!("PR #{number} has new review feedback, failing checks or needs a rebase: address them as the round brief says, {}", instructions(number, identifier, session_id, last))),
-        Round::Rebase => ("rebasing", format!("PR #{number} needs a rebase: rebase it as that brief says. Report in Linear session {session_id}.")),
+        Round::Rebase => ("rebasing", format!("PR #{number} needs a rebase: rebase it as that brief says. Report in session {session_id}.")),
     };
     format!(
         "Read the file {brief} in full. It is your brief for {what} PR #{number}, started in a new session: the work is on the PR already. It builds on your task brief, the file {task}, which you read too, following only its While working and Finishing sections: the rest was done before the PR opened. {ask}",

@@ -164,7 +164,7 @@ pub enum Brief<'a> {
 // has answered (`follow_up`), or given a turn of its own.
 pub fn prompt(request: Request, brief: Brief, requests: Option<&str>, after: Option<&str>, stale: bool) -> String {
     let opening = match request {
-        Request::Session(id) => format!("This is a turn of the conversation in Linear agent session {id}."),
+        Request::Session(id) => format!("This is a turn of the conversation in agent session {id}."),
         Request::Thread(root) => format!("This is a turn in the thread of your Linear comment {root}."),
     };
     let stale = if stale { " Your checkout couldn't be brought up to date this turn, so it may be behind the default branch: say so if your answer rests on the code." } else { "" };
