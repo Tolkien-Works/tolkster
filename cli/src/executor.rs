@@ -158,10 +158,12 @@ pub struct Begin {
 
 // A start that follows a waiting notice, a response that ended the round, says it began in a
 // thought that stays, by an activity ID made from the command's, so it is the session's
-// newest line and a command run again never posts it twice.
-fn began(ports: &Ports, command: &Command, session_id: &str, wording: &str) -> Result<(), Error> {
-    ports.tracker.post_once(&format!("command {} began", command.id), ActivityInput::text(session_id, ActivityType::Thought, wording, false))?;
-    Ok(())
+// newest line and a command run again never posts it twice. A failure leaves it unsaid, as
+// `pick_up`'s wording is, and never fails the start.
+fn began(ports: &Ports, command: &Command, session_id: &str, wording: &str) {
+    if let Err(error) = ports.tracker.post_once(&format!("command {} began", command.id), ActivityInput::text(session_id, ActivityType::Thought, wording, false)) {
+        trace::event(Work::NotDone { what: Undone::PickupWording, error });
+    }
 }
 
 // Picks the session up: the action that takes it, by an activity ID made from the command's,
@@ -282,7 +284,7 @@ fn start_in(call: &mut Call, begin: Begin, named: Option<&WorktreeId>, granted_o
     }
     let wording = format!("{}[{identifier}]({})…", voice::STARTING_IN, issue.url);
     if waited {
-        began(call.ports, command, session_id, &wording)?;
+        began(call.ports, command, session_id, &wording);
     } else {
         pick_up(call.ports, command, session_id, None, &wording)?;
     }
