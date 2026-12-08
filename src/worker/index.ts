@@ -10,7 +10,7 @@ import { linear, type LinearEnv } from "./linear/ingress.ts";
 import { appToken, HANDED_LEFT_MS } from "./linear/token.ts";
 import { installed, shortcut, type ShortcutEnv } from "./shortcut/ingress.ts";
 import { stateMap } from "./shortcut/events.ts";
-import { type Answer, APP_KEY, APP_SECRETS, appRecord, type GitHubApp, forHosts, installationToken, isPurpose } from "./mint.ts";
+import { type Answer, APP_SECRETS, appRecord, type GitHubApp, forHosts, installationToken, isPurpose } from "./mint.ts";
 
 export { Relay } from "./relay.ts";
 
@@ -20,7 +20,7 @@ export interface Env extends LinearEnv, ShortcutEnv, GitHubApp {
   // The GitHub App's webhook secret.
   GITHUB_WEBHOOK_SECRET: string;
   // The owner's Claude token (`claude setup-token`), handed to worker hosts at /token. The
-  // GitHub App's key and IDs (`GitHubApp`) mint every host's GitHub tokens there.
+  // GitHub App's key and ID (`GitHubApp`) mint every host's GitHub tokens there.
   CLAUDE_TOKEN?: string;
   // The repo, `owner/name`, whose CI keeps the builds of `tolkster` that /build serves.
   BUILD_REPO?: string;
@@ -266,7 +266,7 @@ const NEEDS = {
   linear: ["LINEAR_CLIENT_ID", "LINEAR_CLIENT_SECRET"],
   claude: ["CLAUDE_TOKEN"],
   github: APP_SECRETS,
-  githubApp: APP_KEY,
+  githubApp: APP_SECRETS,
   missing: [],
 } as const satisfies Record<string, readonly (keyof Env)[]>;
 

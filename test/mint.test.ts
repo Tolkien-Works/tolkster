@@ -1,24 +1,26 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { appRecord, covers, forHosts, installationToken, jwt, PURPOSES, sign } from "../src/worker/mint.ts";
+import { appRecord, covers, forgetInstallations, forHosts, installationToken, jwt, PURPOSES, sign } from "../src/worker/mint.ts";
 import contract from "./contract.json" with { type: "json" };
 
 // A throwaway key, generated for these tests and never used anywhere else.
 const PKCS1 = readFileSync(new URL("./throwaway-rsa.pem", import.meta.url), "utf8");
 const PKCS8 = readFileSync(new URL("./throwaway-rsa-pkcs8.pem", import.meta.url), "utf8");
-const env = { GITHUB_APP_KEY: PKCS1, GITHUB_APP_ID: "1234567", GITHUB_INSTALLATION_ID: "87654321" };
+const env = { GITHUB_APP_KEY: PKCS1, GITHUB_APP_ID: "1234567" };
 
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 const part = (text: string) => JSON.parse(Buffer.from(text, "base64url").toString("utf8"));
 
-// Answers each call to GitHub with `answer`, recording them.
-async function github<T>(answer: (url: string, init: RequestInit) => Response, run: (calls: [string, RequestInit][]) => Promise<T>): Promise<T> {
+// Answers each call to GitHub with `answer`, recording them, with no installation cached. A
+// repo's installation is 87654321 unless `answer` says otherwise.
+async function github<T>(answer: (url: string, init: RequestInit) => Response | undefined, run: (calls: [string, RequestInit][]) => Promise<T>): Promise<T> {
   const real = globalThis.fetch;
   const calls: [string, RequestInit][] = [];
+  forgetInstallations();
   globalThis.fetch = (async (url: string, init: RequestInit) => {
     calls.push([url, init]);
-    return answer(url, init);
+    return answer(url, init) ?? new Response(JSON.stringify({ id: 87654321 }));
   }) as typeof fetch;
   try {
     return await run(calls);
@@ -27,6 +29,7 @@ async function github<T>(answer: (url: string, init: RequestInit) => Response, r
   }
 }
 
+const lookup = (url: string) => url.endsWith("/installation");
 const minted = (owner: string, name: string) => new Response(JSON.stringify({ token: "ghs_secret", expires_at: "2026-10-19T12:00:00Z", repositories: [{ name, owner: { login: owner } }] }), { status: 201 });
 
 test("the key signs as openssl does, whether GitHub's PKCS#1 or PKCS#8", async () => {
@@ -46,23 +49,62 @@ test("the JWT is RS256 with the app as issuer", async () => {
 });
 
 test("a token is for one repo and its purpose's permissions, and only a repo of that owner", async () => {
-  await github(() => minted("Tolkien-Works", "tolkster"), async (calls) => {
+  await github((url) => (lookup(url) ? undefined : minted("Tolkien-Works", "tolkster")), async (calls) => {
     const answer = await installationToken(env, "tolkien-works/Tolkster", "read", 1_790_000_000_000);
     assert.deepEqual(answer, { status: 200, body: { token: "ghs_secret", expiresAt: "2026-10-19T12:00:00Z" } });
-    assert.equal(calls[0][0], "https://api.github.com/app/installations/87654321/access_tokens");
-    assert.deepEqual(JSON.parse(calls[0][1].body as string), { repositories: ["Tolkster"], permissions: PURPOSES.read });
+    assert.equal(calls[0][0], "https://api.github.com/repos/tolkien-works/Tolkster/installation");
+    assert.equal(calls[1][0], "https://api.github.com/app/installations/87654321/access_tokens");
+    assert.deepEqual(JSON.parse(calls[1][1].body as string), { repositories: ["Tolkster"], permissions: PURPOSES.read });
   });
   // Another owner's repo of the installed name: the token is revoked, never handed out.
-  await github((url) => (url.endsWith("/access_tokens") ? minted("Tolkien-Works", "tolkster") : new Response(null, { status: 204 })), async (calls) => {
+  await github((url) => (lookup(url) ? undefined : url.endsWith("/access_tokens") ? minted("Tolkien-Works", "tolkster") : new Response(null, { status: 204 })), async (calls) => {
     const answer = await installationToken(env, "other/tolkster", "create", 1_790_000_000_000);
     assert.equal(answer.status, 422);
     assert.ok(!JSON.stringify(answer.body).includes("ghs_secret"));
-    assert.deepEqual([calls[1][0], calls[1][1].method, (calls[1][1].headers as Record<string, string>).Authorization], ["https://api.github.com/installation/token", "DELETE", "Bearer ghs_secret"]);
+    assert.deepEqual([calls[2][0], calls[2][1].method, (calls[2][1].headers as Record<string, string>).Authorization], ["https://api.github.com/installation/token", "DELETE", "Bearer ghs_secret"]);
   });
   await github(() => minted("x", "y"), async (calls) => {
     assert.equal((await installationToken(env, "not a repo", "read", 0)).status, 400);
     assert.equal(calls.length, 0);
   });
+});
+
+test("one set of secrets mints for each owner through its own installation, looked up once", async () => {
+  const ids: Record<string, number> = { "tolkien-works": 1, acme: 2 };
+  const owner = (url: string) => /\/repos\/([^/]+)\//.exec(url)?.[1].toLowerCase() ?? "";
+  const mintedBy = (url: string) => (url.includes("/installations/1/") ? minted("Tolkien-Works", "tolkster") : minted("Acme", "site"));
+  await github((url) => (lookup(url) ? new Response(JSON.stringify({ id: ids[owner(url)] })) : mintedBy(url)), async (calls) => {
+    assert.equal((await installationToken(env, "Tolkien-Works/tolkster", "read", 0)).status, 200);
+    assert.equal((await installationToken(env, "acme/site", "read", 0)).status, 200);
+    assert.equal((await installationToken(env, "tolkien-works/tolkster", "create", 0)).status, 200);
+    const urls = calls.map(([url]) => url.replace("https://api.github.com", ""));
+    assert.deepEqual(urls, ["/repos/Tolkien-Works/tolkster/installation", "/app/installations/1/access_tokens", "/repos/acme/site/installation", "/app/installations/2/access_tokens", "/app/installations/1/access_tokens"]);
+  });
+});
+
+test("an owner without the app is refused in the Worker's words, and a refused cached installation is looked up again once", async () => {
+  await github((url) => (lookup(url) ? new Response(JSON.stringify({ message: "GitHub's text" }), { status: 404 }) : minted("a", "b")), async (calls) => {
+    const answer = await installationToken(env, "a/b", "read", 0);
+    assert.deepEqual(answer, { status: 422, body: { refused: "the GitHub App isn't installed on a for a/b: install it on a" }, reason: "not_installed" });
+    assert.equal(calls.length, 1);
+  });
+  // Reinstalled: the cached 1 is refused, and the token is minted through 2.
+  let id = 1;
+  await github((url) => (lookup(url) ? new Response(JSON.stringify({ id })) : url.includes("/installations/1/") ? new Response(null, { status: 404 }) : minted("a", "b")), async (calls) => {
+    assert.equal((await installationToken(env, "a/b", "read", 0)).status, 422);
+    id = 2;
+    assert.equal((await installationToken(env, "a/b", "read", 0)).status, 200);
+    assert.deepEqual(calls.map(([url]) => url.replace("https://api.github.com", "")), ["/repos/a/b/installation", "/app/installations/1/access_tokens", "/app/installations/1/access_tokens", "/repos/a/b/installation", "/app/installations/2/access_tokens"]);
+  });
+  // The same installation again isn't asked a second time, nor a spent budget looked up again.
+  for (const [status, headers, lookups] of [[404, {}, 2], [429, { "retry-after": "5" }, 1]] as const) {
+    await github((url) => (lookup(url) ? undefined : new Response(null, { status, headers })), async (calls) => {
+      await installationToken(env, "a/b", "read", 0);
+      assert.notEqual((await installationToken(env, "a/b", "read", 0)).status, 200);
+      assert.equal(calls.filter(([url]) => lookup(url)).length, lookups, `${status}`);
+      assert.equal(calls.filter(([url]) => !lookup(url)).length, 2, `${status}`);
+    });
+  }
 });
 
 test("GitHub's refusal is the Worker's own words: a 5xx or a spent budget may pass, others won't", async () => {
@@ -76,7 +118,7 @@ test("GitHub's refusal is the Worker's own words: a 5xx or a spent budget may pa
     [429, {}, 429, 60],
   ];
   for (const [status, headers, ours, retryAfter] of cases) {
-    await github(() => new Response(JSON.stringify({ message: "GitHub's text" }), { status, headers }), async () => {
+    await github((url) => (lookup(url) ? undefined : new Response(JSON.stringify({ message: "GitHub's text" }), { status, headers })), async () => {
       const answer = await installationToken(env, "a/b", "read", 1_790_000_000_000);
       assert.equal(answer.status, ours, `${status}`);
       assert.equal((answer.body as { retryAfter?: number }).retryAfter, retryAfter, `${status}`);
@@ -84,7 +126,7 @@ test("GitHub's refusal is the Worker's own words: a 5xx or a spent budget may pa
     });
   }
   // A secondary limit may come with no headers, only GitHub's message.
-  await github(() => new Response(JSON.stringify({ message: "You have exceeded a secondary rate limit." }), { status: 403 }), async () => {
+  await github((url) => (lookup(url) ? undefined : new Response(JSON.stringify({ message: "You have exceeded a secondary rate limit." }), { status: 403 })), async () => {
     assert.deepEqual(await installationToken(env, "a/b", "read", 0), { status: 429, body: { refused: "GitHub's budget is spent for an installation token", retryAfter: 60 }, reason: "github_403" });
   });
   // A key that won't sign is the owner's to fix: no call is made, and nothing to try again.
@@ -95,11 +137,7 @@ test("GitHub's refusal is the Worker's own words: a 5xx or a spent budget may pa
   const record = (url: string) => new Response(JSON.stringify(url.includes("/installations") ? [{ id: 7, account: { login: "o" } }, { id: "8" }] : { events: ["push", 3, "status"], slug: "owl", owner: { login: "o" } }), { status: 200 });
   // The app's record needs no installation, as `github app create` reads it before there is one.
   await github(record, async () => {
-    assert.deepEqual((await appRecord({ GITHUB_APP_KEY: PKCS1, GITHUB_APP_ID: "5078799" }, 0)).body, { events: ["push", "status"], slug: "owl", installations: [7], installed: false });
-    // An installation ID left from another app isn't this app's.
-    const installed = async (id: string) => ((await appRecord({ ...env, GITHUB_INSTALLATION_ID: id }, 0)).body as { installed: boolean }).installed;
-    assert.equal(await installed(" 7\n"), true);
-    assert.equal(await installed("164949790"), false);
+    assert.deepEqual((await appRecord({ GITHUB_APP_KEY: PKCS1, GITHUB_APP_ID: "5078799" }, 0)).body, { events: ["push", "status"], slug: "owl", accounts: ["o"] });
   });
 });
 
