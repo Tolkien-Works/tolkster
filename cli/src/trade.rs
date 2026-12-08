@@ -38,7 +38,7 @@ pub fn github(agent: &Agent, files: &Files, (owner, name): (&str, &str), purpose
 }
 
 // The GitHub App's own record, as far as the Worker gives it: the events it is subscribed to,
-// its slug and its installations' IDs. It needs no installation.
+// its slug and the accounts it is installed on. It needs no installation.
 pub fn github_app(agent: &Agent, files: &Files) -> Result<Value, Error> {
     trade(agent, files, &bearer(files)?, json!({ "for": "githubApp" }))
 }

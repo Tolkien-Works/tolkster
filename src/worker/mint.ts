@@ -2,7 +2,9 @@
 // key is a Worker secret, and no host holds it. A token is narrowed to one repo and to the
 // permissions its purpose needs (`PURPOSES`), and handed out only once the mint's response
 // says it covers that repo's owner: a token is minted by repo name alone, so `owner/name`
-// with another owner would otherwise get a token for the installed `name`.
+// with another owner would otherwise get a token for the installed `name`. One app serves
+// each account in GITHUB_OWNERS it is installed on, its installation looked up by the app's
+// JWT: a public app's other installations, anyone's to make, get nothing.
 //
 // The key, the JWT and the tokens never reach a log line or an error. What a refusal says is
 // this file's own text, never GitHub's.
@@ -14,14 +16,18 @@ import { REPO } from "./github.ts";
 export interface GitHubApp {
   GITHUB_APP_KEY?: string;
   GITHUB_APP_ID?: string;
-  GITHUB_INSTALLATION_ID?: string;
+  // The GitHub accounts, users or orgs, whose repos the Worker mints for and hears from, by
+  // login, separated by commas: a var in wrangler.jsonc, as it is no secret.
+  GITHUB_OWNERS?: string;
 }
 
-export const APP_SECRETS = ["GITHUB_APP_KEY", "GITHUB_APP_ID", "GITHUB_INSTALLATION_ID"] as const;
+export const APP_SECRETS = ["GITHUB_APP_KEY", "GITHUB_APP_ID"] as const;
+export type AppKey = Required<Pick<GitHubApp, (typeof APP_SECRETS)[number]>> & GitHubApp;
 
-// What a call as the app itself, not an installation, needs.
-export const APP_KEY = ["GITHUB_APP_KEY", "GITHUB_APP_ID"] as const;
-type AppKey = Required<Pick<GitHubApp, (typeof APP_KEY)[number]>>;
+// Whether `owner` is one of GITHUB_OWNERS, ignoring case, as GitHub does. Unset, none is.
+export function serves(env: GitHubApp, owner: string): boolean {
+  return (env.GITHUB_OWNERS ?? "").split(",").some((login) => login.trim() !== "" && login.trim().toLowerCase() === owner.toLowerCase());
+}
 
 // What a token is for, and the permissions it asks for: only those its calls need. The CLI's
 // `Purpose` names the same, as test/contract.json pins.
@@ -71,14 +77,32 @@ export type Answer = { status: number; body: unknown; reason?: string };
 export const API = "https://api.github.com";
 
 // What of GitHub's answers is read, each field checked before use.
-type Reply = { token?: unknown; expires_at?: unknown; repositories?: unknown; events?: unknown; slug?: unknown; message?: unknown };
+type Reply = { id?: unknown; token?: unknown; expires_at?: unknown; repositories?: unknown; events?: unknown; slug?: unknown; message?: unknown };
 export const HEADERS = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "tolkster" };
 
-// A token for `repo`, `owner/name`, with `purpose`'s permissions, and when it expires.
-export async function installationToken(env: Required<GitHubApp>, repo: string, purpose: Purpose | typeof BUILD_PERMISSIONS, nowMs: number): Promise<Answer> {
-  if (!REPO.test(repo)) return { status: 400, body: { refused: "not a GitHub repo, owner/name" }, reason: "repo" };
+// A token for `repo`, `owner/name`, with `purpose`'s permissions, and when it expires, minted
+// through the installation on `owner`. A cached installation GitHub refuses is looked up again
+// once, as the app may have been reinstalled there.
+export async function installationToken(env: AppKey, repo: string, purpose: Purpose | typeof BUILD_PERMISSIONS, nowMs: number): Promise<Answer> {
   const [owner, name] = repo.split("/");
-  const minted = await call(env, "POST", `/app/installations/${env.GITHUB_INSTALLATION_ID.trim()}/access_tokens`, nowMs, { repositories: [name], permissions: typeof purpose === "string" ? PURPOSES[purpose] : purpose });
+  // A name of `.` or `..` would move the lookup's path.
+  if (!REPO.test(repo) || name === "." || name === "..") return { status: 400, body: { refused: "not a GitHub repo, owner/name" }, reason: "repo" };
+  if (!serves(env, owner)) return { status: 422, body: { refused: `${owner} isn't in GITHUB_OWNERS: add it in wrangler.jsonc, then deploy the Worker` }, reason: "owner" };
+  const permissions = typeof purpose === "string" ? PURPOSES[purpose] : purpose;
+  const key = owner.toLowerCase();
+  const cached = installationOf.get(key);
+  let id = cached ?? (await installation(env, owner, name, nowMs));
+  if (typeof id !== "number") return id;
+  let minted = await call(env, "POST", `/app/installations/${id}/access_tokens`, nowMs, { repositories: [name], permissions });
+  if (cached !== undefined && minted.status >= 400 && minted.status < 500 && minted.retryAfter === null) {
+    installationOf.delete(key);
+    const again = await installation(env, owner, name, nowMs);
+    if (typeof again !== "number") return again;
+    if (again !== id) {
+      id = again;
+      minted = await call(env, "POST", `/app/installations/${id}/access_tokens`, nowMs, { repositories: [name], permissions });
+    }
+  }
   if (minted.status !== 201) return refusal(minted, "an installation token");
   const token = typeof minted.body?.token === "string" ? minted.body.token : "";
   if (!token) return { status: 502, body: { refused: "GitHub's mint had no token" }, reason: "github_shape" };
@@ -89,22 +113,53 @@ export async function installationToken(env: Required<GitHubApp>, repo: string, 
   return { status: 200, body: { token, expiresAt: typeof minted.body?.expires_at === "string" ? minted.body.expires_at : null } };
 }
 
+const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
+
+// Each owner's installation ID, by its login in lower case, for this isolate's life.
+const installationOf = new Map<string, number>();
+
+// The installation that reaches `owner/name`, kept for `owner`, or the refusal: GitHub's 404
+// is an account the app isn't installed on, or a repo it wasn't given.
+async function installation(env: AppKey, owner: string, name: string, nowMs: number): Promise<number | Answer> {
+  const found = await call(env, "GET", `/repos/${owner}/${name}/installation`, nowMs);
+  if (found.status === 404) return { status: 422, body: { refused: `the GitHub App isn't installed on ${owner}, or not given ${owner}/${name}: install it there` }, reason: "not_installed" };
+  if (found.status !== 200) return refusal(found, "the repo's installation");
+  const id = found.body?.id;
+  if (typeof id !== "number" || !Number.isSafeInteger(id)) return { status: 502, body: { refused: "GitHub's installation had no ID" }, reason: "github_shape" };
+  installationOf.set(owner.toLowerCase(), id);
+  return id;
+}
+
+// Forgets every cached installation, for the tests.
+export function forgetInstallations(): void {
+  installationOf.clear();
+}
+
 // The app's own record, which only its JWT reads, so it needs no installation: the events
-// its webhook is subscribed to, for `doctor`, and its slug, its installations' IDs and
-// whether GITHUB_INSTALLATION_ID is one of them, for `github app create` to find an app it
-// made and the installation the owner made.
-export async function appRecord(env: AppKey & GitHubApp, nowMs: number): Promise<Answer> {
+// its webhook is subscribed to, for `doctor`, and its slug and the logins of the accounts in
+// GITHUB_OWNERS it is installed on, for `github app create` to find an app it made and report
+// where it is: no stranger's. Installations past `INSTALL_PAGES` pages fail it, as the rest
+// would go unread.
+export async function appRecord(env: AppKey, nowMs: number): Promise<Answer> {
   const app = await call(env, "GET", "/app", nowMs);
   if (app.status !== 200) return refusal(app, "the app's record");
-  const listed = await call(env, "GET", "/app/installations?per_page=100", nowMs);
-  if (listed.status !== 200) return refusal(listed, "the app's installations");
+  const installs: unknown[] = [];
+  for (let page = 1; ; page++) {
+    if (page > INSTALL_PAGES) return { status: 422, body: { refused: `the app is installed on over ${INSTALL_PAGES * 100} accounts` }, reason: "installations" };
+    const listed = await call(env, "GET", `/app/installations?per_page=100&page=${page}`, nowMs);
+    if (listed.status !== 200) return refusal(listed, "the app's installations");
+    const listedPage: unknown[] = Array.isArray(listed.body) ? listed.body : [];
+    installs.push(...listedPage);
+    if (listedPage.length < 100) break;
+  }
   const events = Array.isArray(app.body?.events) ? app.body.events.filter((event) => typeof event === "string") : [];
   const slug = typeof app.body?.slug === "string" ? app.body.slug : null;
-  const installs: unknown[] = Array.isArray(listed.body) ? listed.body : [];
-  const installations = installs.map((install) => (install as { id?: unknown } | null)?.id).filter((id) => Number.isSafeInteger(id));
-  const installed = installations.some((id) => String(id) === env.GITHUB_INSTALLATION_ID?.trim());
-  return { status: 200, body: { events, slug, installations, installed } };
+  const logins = installs.map((install) => (install as { account?: { login?: unknown } | null } | null)?.account?.login);
+  const accounts = logins.filter((login) => typeof login === "string" && LOGIN.test(login) && serves(env, login));
+  return { status: 200, body: { events, slug, accounts } };
 }
+
+const INSTALL_PAGES = 10;
 
 // Whether a mint's response lists `owner/name` among the repositories its token covers,
 // ignoring case, as GitHub does.

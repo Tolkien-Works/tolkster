@@ -6,7 +6,7 @@ import { enrol, enrolled, ENROL_MS, redeem } from "../src/worker/hosts.ts";
 import contract from "./contract.json" with { type: "json" };
 import { MemoryStorage } from "./storage.ts";
 
-const env = { GITHUB_APP_KEY: readFileSync(new URL("./throwaway-rsa.pem", import.meta.url), "utf8"), GITHUB_APP_ID: "1234567", GITHUB_INSTALLATION_ID: "87654321" };
+const env = { GITHUB_APP_KEY: readFileSync(new URL("./throwaway-rsa.pem", import.meta.url), "utf8"), GITHUB_APP_ID: "1234567", GITHUB_OWNERS: "Tolkien-Works" };
 const COMMIT = "a".repeat(40);
 const NAME = `tolkster-linux-x64-${COMMIT}.tar.gz`;
 const TARBALL = Uint8Array.from([0x1f, 0x8b, 8, 0, ...Array.from({ length: 200 }, (_, i) => i % 7)]);
@@ -47,11 +47,13 @@ test("a zip's one file comes out, stored or deflated, and nothing else does", as
 });
 
 // Answers GitHub's calls, recording them: the mint, the artifact list, the zip and the revoke.
+// The installation's lookup, which the mint may skip once it has one, is answered unrecorded.
 async function github(artifacts: unknown[], run: (calls: [string, RequestInit][]) => Promise<void>, zipped: Promise<Uint8Array> = zip(NAME, TARBALL, true)) {
   const real = globalThis.fetch;
   const calls: [string, RequestInit][] = [];
   const bytes = await zipped;
   globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (url.endsWith("/installation")) return new Response(JSON.stringify({ id: 87654321 }));
     calls.push([url, init]);
     if (url.endsWith("/access_tokens")) return new Response(JSON.stringify({ token: "ghs_secret", repositories: [{ name: "tolkster", owner: { login: "Tolkien-Works" } }] }), { status: 201 });
     if (url.includes("/actions/artifacts?")) return new Response(JSON.stringify({ artifacts }));

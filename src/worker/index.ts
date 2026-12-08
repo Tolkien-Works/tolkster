@@ -10,7 +10,7 @@ import { linear, type LinearEnv } from "./linear/ingress.ts";
 import { appToken, HANDED_LEFT_MS } from "./linear/token.ts";
 import { installed, shortcut, type ShortcutEnv } from "./shortcut/ingress.ts";
 import { stateMap } from "./shortcut/events.ts";
-import { type Answer, APP_KEY, APP_SECRETS, appRecord, type GitHubApp, forHosts, installationToken, isPurpose } from "./mint.ts";
+import { type Answer, APP_SECRETS, type AppKey, appRecord, type GitHubApp, forHosts, installationToken, isPurpose, serves } from "./mint.ts";
 
 export { Relay } from "./relay.ts";
 
@@ -20,7 +20,7 @@ export interface Env extends LinearEnv, ShortcutEnv, GitHubApp {
   // The GitHub App's webhook secret.
   GITHUB_WEBHOOK_SECRET: string;
   // The owner's Claude token (`claude setup-token`), handed to worker hosts at /token. The
-  // GitHub App's key and IDs (`GitHubApp`) mint every host's GitHub tokens there.
+  // GitHub App's key and ID (`GitHubApp`) mint every host's GitHub tokens there.
   CLAUDE_TOKEN?: string;
   // The repo, `owner/name`, whose CI keeps the builds of `tolkster` that /build serves.
   BUILD_REPO?: string;
@@ -99,6 +99,14 @@ async function github(request: Request, env: Env, trail: Fields): Promise<Respon
   }
   if (payload === null || typeof payload !== "object") return refuse(trail, 400, "malformed", "Malformed body");
   const githubEvent = request.headers.get(GITHUB_EVENT_HEADER) ?? "";
+  // A public app's installation by anyone else delivers here too, signed all the same. With no
+  // owner to serve, refuse everything, so GitHub's delivery log shows it.
+  if (!env.GITHUB_OWNERS?.trim()) return refuse(trail, 503, "not_configured", "Not configured");
+  const fullName = payload.repository?.full_name;
+  if (typeof fullName !== "string" || !serves(env, fullName.split("/")[0])) {
+    trail.reason = "other_owner";
+    return new Response(null, { status: 200 });
+  }
   // IDs only, so a missed change can be checked against whether the webhook came.
   Object.assign(trail, describeGitHub(githubEvent, payload));
   const events: Ingress[] = fromGitHub(githubEvent, payload, delivery);
@@ -210,7 +218,7 @@ async function token(request: Request, env: Env, trail: Fields): Promise<Respons
   }
   if (kind === "claude") return json({ token: env.CLAUDE_TOKEN });
   if (kind === "linear") return json(await appToken(env, HANDED_LEFT_MS, typeof ask.rejected === "string" ? ask.rejected : null));
-  const app = env as Required<GitHubApp>;
+  const app = env as AppKey;
   if (kind === "githubApp") return answered(trail, await appRecord(app, Date.now()), json);
   if (!isPurpose(ask.purpose)) return refuse(trail, 400, "purpose", "Unknown purpose");
   trail.purpose = ask.purpose;
@@ -256,7 +264,7 @@ async function build(request: Request, url: URL, env: Env, trail: Fields): Promi
     trail.reason = "not_configured";
     return json({ missing: lacking }, 503);
   }
-  const built = await fetchBuild(env as Required<GitHubApp>, env.BUILD_REPO!, wanted.target, wanted.commit, Date.now());
+  const built = await fetchBuild(env as AppKey, env.BUILD_REPO!, wanted.target, wanted.commit, Date.now());
   if ("tarball" in built) return new Response(built.tarball, { headers: { "Content-Type": "application/gzip", "Cache-Control": "no-store" } });
   return answered(trail, built, json);
 }
@@ -266,7 +274,7 @@ const NEEDS = {
   linear: ["LINEAR_CLIENT_ID", "LINEAR_CLIENT_SECRET"],
   claude: ["CLAUDE_TOKEN"],
   github: APP_SECRETS,
-  githubApp: APP_KEY,
+  githubApp: APP_SECRETS,
   missing: [],
 } as const satisfies Record<string, readonly (keyof Env)[]>;
 

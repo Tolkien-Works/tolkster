@@ -215,7 +215,7 @@ fn step(check: &Check) -> Option<String> {
     let text = match (check.area, check.check) {
         _ if check.verdict == Verdict::Ok => return None,
         ("team", "review-state") => format!("give the team {subject} a started state with \"review\" in its name, after the one its work starts in"),
-        ("repo", "github-app") => format!("install the GitHub App on {subject}"),
+        ("repo", "github-app") => format!("install the GitHub App on the org that owns {subject}, and list that org in the Worker's GITHUB_OWNERS"),
         ("repo", "auto-merge") => format!("turn on Allow auto-merge on {subject}"),
         ("repo", "required-check") => format!("require a status check on {subject}'s default branch"),
         ("repo", "instructions") => format!("give {subject} an AGENTS.md or CLAUDE.md with a tolkster-review block"),

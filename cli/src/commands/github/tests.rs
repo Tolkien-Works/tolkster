@@ -41,12 +41,19 @@ fn an_app_under_another_account_than_org_is_refused() {
 }
 
 #[test]
-fn the_installation_is_read_from_the_workers_record_and_an_older_worker_is_said() {
+fn the_installations_are_read_from_the_workers_record_and_an_older_worker_is_said() {
     let read = |record: serde_json::Value| -> AppRecord { crate::json::decode(record, "the Worker's answer to githubApp").unwrap() };
-    let record = read(json!({ "events": ["pull_request"], "slug": "owl", "installations": [7], "installed": false }));
-    assert_eq!(installations(&record), Ok(vec![7]));
-    assert_eq!(installed(&record), Ok(false));
+    let record = read(json!({ "events": ["pull_request"], "slug": "owl", "accounts": ["Tolkien-Works", "acme"] }));
+    assert_eq!(accounts(&record), Ok(vec!["Tolkien-Works".to_string(), "acme".to_string()]));
     assert_eq!(record_slug(&record), Ok("owl".into()));
-    let older = read(json!({ "events": [], "slug": "owl" }));
-    assert!(installations(&older).is_err() && installed(&older).is_err());
+    assert!(accounts(&read(json!({ "events": [], "slug": "owl", "installations": [7], "installed": true }))).is_err());
+}
+
+#[test]
+fn the_app_is_installed_where_wanted_only_on_that_org() {
+    let on = |logins: &[&str], org| installed_on(&logins.iter().map(|l| l.to_string()).collect::<Vec<_>>(), org);
+    assert!(on(&["Tolkien-Works"], Some("tolkien-works")));
+    assert!(!on(&["Tolkien-Works"], Some("acme")));
+    assert!(on(&["Tolkien-Works"], None));
+    assert!(!on(&[], None));
 }

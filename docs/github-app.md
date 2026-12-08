@@ -6,7 +6,8 @@ owner can **Approve** it like anyone else's. Replies on review threads, resolvin
 merge go through the app too. Commits are the owner's, with the agent as co-author ([Co-author](co-author.md)),
 and so are the `listen` host's pushes; a worker host's are the app's ([Pushing](#pushing)).
 Every read of GitHub goes through the app as well, so Tolkster needs no `gh`. The app is
-set up in [Set it up, step 4](setup.md#4-the-github-app).
+set up in [Set it up, step 4](setup.md#4-the-github-app) and installed per org: outside the
+org that owns it only once made public.
 
 ## Opening and auto-merge
 
@@ -78,7 +79,8 @@ required approval leaves auto-merge waiting for good.
 
 ## The budget
 
-Workers, `listen`, reviews and reaping spend one installation's rate limit.
+Workers, `listen`, reviews and reaping spend their repo's installation's rate limit, which
+the gateway counts as one budget.
 
 - A spent budget is its own error (`Error::RateLimited`, exit 1) carrying the wait until
   its reset (`github/app.rs`, `respond`). The gateway holds calls unmade while it is spent
@@ -93,9 +95,11 @@ Workers, `listen`, reviews and reaping spend one installation's rate limit.
 
 - `pr reply` and `pr resolve` first read the thread and refuse one not on that PR in that
   repo. Resolving again is safe; a reply is never retried by the command.
-- The app's key and IDs are Worker secrets: the Worker mints every host's tokens
-  ([`/token`](hosts.md)). A token lives in memory only, never on disk, in the environment
-  or output, and never given to `git`. Nothing prints the key, the JWT or a token.
+- The app's key and ID are Worker secrets, one set for every org: the Worker mints every
+  host's tokens ([`/token`](hosts.md)) through the installation its JWT finds for the repo.
+  A repo whose org lacks the app, or isn't in `GITHUB_OWNERS`, is refused saying so, as
+  `doctor`'s `github-app` check is. A token lives in memory only, never on disk, in the
+  environment or output, and never given to `git`. Nothing prints the key, the JWT or a token.
 - A repo's owner must be the one the mint's response names, ignoring case: a token is
   minted by repo name alone, so another owner's repo of the same name would otherwise get
   the installed one's.
@@ -127,9 +131,10 @@ The app's webhook tells the Worker of each PR event in a repo it is installed on
 ([Review feedback](review-feedback.md#the-webhook)).
 
 - **Endpoint.** `POST <WORKER_URL>/webhooks/github`. The Worker verifies
-  `X-Hub-Signature-256` against `GITHUB_WEBHOOK_SECRET` and refuses everything while it is
-  unset. It maps a delivery to IDs-only events through the intake, and keeps a push to a
-  default branch as the repo's base tip ([The base tip](realtime.md#the-base-tip)).
+  `X-Hub-Signature-256` against `GITHUB_WEBHOOK_SECRET`, refuses everything while it or
+  `GITHUB_OWNERS` is unset, and drops a delivery from an owner not in `GITHUB_OWNERS`. It
+  maps a delivery to IDs-only events through the intake, and keeps a push to a default
+  branch as the repo's base tip ([The base tip](realtime.md#the-base-tip)).
 - **Events.** `GITHUB_EVENTS` in `src/worker/github.ts` is the list, pinned by a test;
   `doctor` fails each the app isn't subscribed to. `status` names no PR, so the
   intake maps its SHA to an issue ([events](state-machine.md#events)). `check_suite`
@@ -146,6 +151,8 @@ The app's webhook tells the Worker of each PR event in a repo it is installed on
   bulk`, its stdin the only place they go, and exchanges only a return to its own
   `127.0.0.1` address with its run's state (`commands/github.rs`).
 - A push token reaches git alone, for https on github.com only (`credential::answer`).
+- A token is minted, and a delivery taken, only for a repo whose owner is in `GITHUB_OWNERS`
+  (`serves`): anyone may install a public app.
 - A token is never handed out for a repo whose owner the mint's response doesn't name
   (`installationToken`, which revokes it); held tokens are keyed by owner too.
 - A fork's PR is never one of a worker's branch's PRs: `branch_prs` keeps only

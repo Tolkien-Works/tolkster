@@ -1,10 +1,10 @@
 // `tolkster github app create`: the GitHub App made by GitHub's manifest flow (docs/setup.md,
 // step 4). A localhost page posts the manifest; GitHub sends the owner back to it with a code,
 // exchanged for the app's ID, key and webhook secret, which become the Worker's secrets in
-// one request, so the Worker never holds part of an app. The installation's ID is set once
-// the owner installs it, and `owner.coAuthor` is written from the app's bot. Safe to run again: an
-// app whose ID and key the Worker holds is found, never made a second time, and only what
-// isn't this app's yet is done.
+// one request, so the Worker never holds part of an app. It waits for the owner to install it,
+// on `--org` when given, and `owner.coAuthor` is written from the app's bot. The Worker finds
+// each repo's installation itself, so none is recorded. Safe to run again: an app whose ID and
+// key the Worker holds is found, never made a second time, and only what isn't done yet is.
 //
 // The key and the webhook secret go from GitHub's answer to wrangler's stdin alone: never to
 // disk, output, an argument or the environment.
@@ -56,26 +56,19 @@ pub fn run(agent: &Agent, argv: &[String]) -> Result<u8, Error> {
     let worker = worker_url(&files)?;
     let missing = trade::missing(agent, &files)?;
     let lacks = |name: &str| missing.iter().any(|m| m == name);
-    let (slug, installed) = match lacks("GITHUB_APP_ID") || lacks("GITHUB_APP_KEY") {
-        false => {
-            let record = app_record(agent, &files)?;
-            (record_slug(&record)?, Some(installed(&record)?))
-        }
+    let (slug, created) = match lacks("GITHUB_APP_ID") || lacks("GITHUB_APP_KEY") {
+        false => (record_slug(&app_record(agent, &files)?)?, false),
         true => {
             let name = parsed.non_empty("name").ok_or_else(|| Error::Usage("--name is needed to make the app: a name unused across GitHub".into()))?;
             let app = create(agent, name, org, &worker)?;
             let secrets = [("GITHUB_APP_ID", app.id.to_string()), ("GITHUB_WEBHOOK_SECRET", app.webhook_secret), ("GITHUB_APP_KEY", app.key)];
             put_secrets(Path::new("."), &secrets).map_err(|error| orphaned(error, org, &app.slug))?;
-            (app.slug, None)
+            (app.slug, true)
         }
     };
-    let created = installed.is_none();
-    let installation = match installed {
-        Some(true) => None,
-        _ => Some(install(agent, &files, &slug)?),
-    };
+    let (accounts, waited) = install(agent, &files, &slug, org)?;
     let wrote = write_co_author(agent, &files, &slug)?;
-    print_exit(&json!({ "slug": slug, "created": created, "coAuthor": wrote, "installation": installation }), if created || wrote || installation.is_some() { 0 } else { 3 })
+    print_exit(&json!({ "slug": slug, "created": created, "coAuthor": wrote, "accounts": accounts }), if created || wrote || waited { 0 } else { 3 })
 }
 
 fn orphaned(error: Error, org: Option<&str>, slug: &str) -> Error {
@@ -86,17 +79,17 @@ fn record_slug(record: &AppRecord) -> Result<String, Error> {
     record.slug.clone().filter(|s| plain_slug(s)).ok_or_else(|| Error::Failed("the Worker's record of the GitHub App had no slug".into()))
 }
 
-// Whether the Worker's GITHUB_INSTALLATION_ID is one of this app's installations.
-pub fn installed(record: &AppRecord) -> Result<bool, Error> {
-    record.installed.ok_or_else(older)
+// The logins of the accounts in GITHUB_OWNERS the app is installed on.
+pub fn accounts(record: &AppRecord) -> Result<Vec<String>, Error> {
+    record.accounts.clone().ok_or_else(|| Error::Failed("the Worker's record of the GitHub App lacks its installations: deploy the Worker from this checkout first".into()))
 }
 
-pub fn installations(record: &AppRecord) -> Result<Vec<u64>, Error> {
-    record.installations.clone().ok_or_else(older)
-}
-
-fn older() -> Error {
-    Error::Failed("the Worker's record of the GitHub App lacks its installations: deploy the Worker from this checkout first".into())
+// Whether the app is installed where it is wanted: on `org`, ignoring case, else anywhere.
+pub fn installed_on(accounts: &[String], org: Option<&str>) -> bool {
+    match org {
+        Some(org) => accounts.iter().any(|login| login.eq_ignore_ascii_case(org)),
+        None => !accounts.is_empty(),
+    }
 }
 
 // `owner.coAuthor` from the app's bot, as the agent's name in Linear, unless it credits that bot
@@ -117,29 +110,27 @@ fn write_co_author(agent: &Agent, files: &Files, slug: &str) -> Result<bool, Err
     })
 }
 
-// The installation's ID, set as the Worker's secret, once the app has exactly one.
-fn install(agent: &Agent, files: &Files, slug: &str) -> Result<u64, Error> {
+// The accounts in GITHUB_OWNERS the app is installed on, once it is installed where wanted (`installed_on`),
+// and whether the owner was sent to install it.
+fn install(agent: &Agent, files: &Files, slug: &str, org: Option<&str>) -> Result<(Vec<String>, bool), Error> {
     let url = install_url(slug);
     let started = Instant::now();
     let mut asked = false;
     loop {
-        let ids = match app_record(agent, files) {
-            Ok(record) => Ok(installations(&record)?),
+        let read = match app_record(agent, files) {
+            Ok(record) => Ok(accounts(&record)?),
             Err(error) if error.unavailable() || started.elapsed() < SECRETS_LIVE => Err(error),
             Err(error) => return Err(error),
         };
-        match ids {
-            Ok(ids) if ids.len() == 1 => {
-                put_secrets(Path::new("."), &[("GITHUB_INSTALLATION_ID", ids[0].to_string())])?;
-                return Ok(ids[0]);
-            }
-            Ok(ids) if ids.len() > 1 => return Err(Error::Failed("the app is installed on more than one account: set GITHUB_INSTALLATION_ID to the one with the repos, with npx wrangler secret put".into())),
+        let place = org.map_or("an account in GITHUB_OWNERS".to_string(), |org| format!("{org}, listed in GITHUB_OWNERS (outside the account that owns it, the app must be public)"));
+        match read {
+            Ok(accounts) if installed_on(&accounts, org) => return Ok((accounts, asked)),
             _ if started.elapsed() < INSTALL_WAIT => {}
-            Ok(_) => return Err(Error::Failed(format!("the app isn't installed yet: install it at {url}, then run this again"))),
+            Ok(_) => return Err(Error::Failed(format!("the app isn't installed on {place} yet: install it at {url}, with GITHUB_OWNERS deployed, then run this again"))),
             Err(error) => return Err(error),
         }
         if !asked {
-            eprintln!("Install the app on the repos the agent works in: {url}");
+            eprintln!("Install the app on {place}, on the repos the agent works in: {url}");
             open_browser(&url);
             asked = true;
         }

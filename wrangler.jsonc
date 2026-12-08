@@ -14,7 +14,10 @@
   },
   "vars": {
     // The repo whose CI builds the `tolkster` the Worker serves to hosts (GET /build).
-    "BUILD_REPO": "Tolkien-Works/tolkster"
+    "BUILD_REPO": "Tolkien-Works/tolkster",
+    // The GitHub accounts whose repos the Worker mints tokens for and takes webhooks from,
+    // comma-separated (src/worker/mint.ts, `serves`).
+    "GITHUB_OWNERS": "Tolkien-Works"
   },
   // The owner's realtime relay (src/worker/relay.ts).
   "durable_objects": {
