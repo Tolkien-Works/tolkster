@@ -167,10 +167,10 @@ pub const COMMANDS: &[Spec] = &[
   github app create [--name <app name>] [--org <org>]
                                            make the GitHub App by GitHub's manifest flow, from
                                            the checkout: sets the Worker's GITHUB_ secrets with
-                                           wrangler, coAuthor and, once installed, the
-                                           installation; --name only to make one; prints
-                                           {"slug", "created", "coAuthor", "installation"};
-                                           exits 3 when all was already set"# },
+                                           wrangler and coAuthor, and waits for it to be
+                                           installed, on --org when given; --name only to make
+                                           one; prints {"slug", "created", "coAuthor",
+                                           "accounts"}; exits 3 when all was already set"# },
     Spec { words: &["github"], options: &[], arguments: false, run: |_, _| Err(Error::Usage("github needs app create".into())), help: "" },
     Spec { words: &["host", "add"], options: host::add::OPTIONS, arguments: true, run: host::add::run, help: r#"
   host add <environment> --destination <path> [--rejoin]

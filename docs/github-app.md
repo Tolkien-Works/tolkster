@@ -6,7 +6,8 @@ owner can **Approve** it like anyone else's. Replies on review threads, resolvin
 merge go through the app too. Commits are the owner's, with the agent as co-author ([Co-author](co-author.md)),
 and so are the `listen` host's pushes; a worker host's are the app's ([Pushing](#pushing)).
 Every read of GitHub goes through the app as well, so Tolkster needs no `gh`. The app is
-set up in [Set it up, step 4](setup.md#4-the-github-app).
+set up in [Set it up, step 4](setup.md#4-the-github-app) and installed per org: outside the
+org that owns it only once made public.
 
 ## Opening and auto-merge
 
@@ -78,7 +79,7 @@ required approval leaves auto-merge waiting for good.
 
 ## The budget
 
-Workers, `listen`, reviews and reaping spend one installation's rate limit.
+Workers, `listen`, reviews and reaping spend the rate limit of their repo's installation.
 
 - A spent budget is its own error (`Error::RateLimited`, exit 1) carrying the wait until
   its reset (`github/app.rs`, `respond`). The gateway holds calls unmade while it is spent
@@ -93,8 +94,9 @@ Workers, `listen`, reviews and reaping spend one installation's rate limit.
 
 - `pr reply` and `pr resolve` first read the thread and refuse one not on that PR in that
   repo. Resolving again is safe; a reply is never retried by the command.
-- The app's key and IDs are Worker secrets: the Worker mints every host's tokens
-  ([`/token`](hosts.md)). A token lives in memory only, never on disk, in the environment
+- The app's key and ID are Worker secrets, one set for every org: the Worker mints every
+  host's tokens ([`/token`](hosts.md)) through the installation its JWT finds for the repo.
+  A repo whose org lacks the app is refused saying so, as `doctor`'s `github-app` check is. A token lives in memory only, never on disk, in the environment
   or output, and never given to `git`. Nothing prints the key, the JWT or a token.
 - A repo's owner must be the one the mint's response names, ignoring case: a token is
   minted by repo name alone, so another owner's repo of the same name would otherwise get

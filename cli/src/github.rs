@@ -531,16 +531,14 @@ pub trait Reader {
 }
 
 // The Worker's record of the GitHub App (src/worker/mint.ts, `appRecord`): the events it is
-// subscribed to, its slug, its installations, and whether GITHUB_INSTALLATION_ID is one of
-// them. A Worker deployed before it listed installations has neither.
+// subscribed to, its slug, and the logins of the accounts it is installed on, which a Worker
+// deployed before it minted per installation lacks.
 #[derive(Debug, Deserialize)]
 pub struct AppRecord {
     pub events: Vec<String>,
     pub slug: Option<String>,
     #[serde(default)]
-    pub installations: Option<Vec<u64>>,
-    #[serde(default)]
-    pub installed: Option<bool>,
+    pub accounts: Option<Vec<String>>,
 }
 
 // The webhook events the Worker takes, as `GITHUB_EVENTS` in src/worker/github.ts lists
@@ -651,7 +649,7 @@ const READINESS: &str = "query($owner: String!, $name: String!) { repository(own
 const REQUIRED_CHECKS_RULE: &str = "required_status_checks";
 
 // The repo `repo` (`owner/name`) as `tolkster doctor` checks it. The reader's first call
-// mints its token, so an app that isn't installed on the repo fails here.
+// mints its token, so an app that isn't installed on the repo's owner fails here.
 pub fn readiness(gh: &mut dyn Reader, repo: &str) -> Result<Readiness, Error> {
     let _site = site("readiness");
     #[derive(Deserialize)]
