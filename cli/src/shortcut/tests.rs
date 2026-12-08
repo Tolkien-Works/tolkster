@@ -103,6 +103,18 @@ fn activity(id: &str, sequence: u64, author: &str, kind: &str) -> Activity {
 }
 
 #[test]
+fn a_409_is_posted_only_when_the_session_holds_the_post() {
+    let ours = json!({ "type": "response", "body": "the answer" });
+    // The away response closed the turn: the session holds no answer, whoever else spoke.
+    let away = vec![activity("away", 1, "agent", "response"), activity("the answer", 2, "owner", "response")];
+    assert!(!holds_post(&away, "agent", "k", &ours));
+    // The agent's own answer, or the key echoed, is a replay.
+    assert!(holds_post(&[activity("the answer", 1, "agent", "response")], "agent", "k", &ours));
+    let keyed: Activity = serde_json::from_value(json!({ "id": "x", "sequence": 1, "author_id": "agent", "content": { "type": "thought", "body": "other" }, "idempotency_key": "k", "created_at": "2026-12-07T05:01:00Z" })).unwrap();
+    assert!(holds_post(&[keyed], "agent", "k", &ours));
+}
+
+#[test]
 fn the_owner_is_whom_the_worker_names() {
     let install = install();
     let story: Story = serde_json::from_value(json!({ "id": 7, "name": "n", "app_url": "https://app/7", "workflow_state": { "id": 500 }, "owners": { "entities": [{ "id": "agent" }] } })).unwrap();

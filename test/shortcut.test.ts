@@ -4,7 +4,7 @@ import type { ShortcutObserverPayload, ShortcutSessionEventPayload } from "@shor
 import { ShortcutOAuthError, type ShortcutOAuthTokens } from "@shortcut/client/v4";
 import { fromShortcutSession, fromStoryChanges, fromStoryComments, STATE_ROLES, stateMap, storyChanges } from "../src/worker/shortcut/events.ts";
 import contract from "./contract.json" with { type: "json" };
-import { CODE_MAX, enableSessions, freshTokens, type Kept, REFRESH_BEFORE_MS, TOKENS } from "../src/worker/shortcut/token.ts";
+import { CODE_MAX, enableSessions, freshTokens, type Kept, postActivity, REFRESH_BEFORE_MS, TOKENS } from "../src/worker/shortcut/token.ts";
 
 const OWNER = "5f0c0000-0000-4000-8000-000000000001";
 const OTHER = "5f0c0000-0000-4000-8000-000000000002";
@@ -151,6 +151,35 @@ test("an install turns the agent's sessions on in its workspace, and a refusal r
     assert.ok(asked[0]!.auth?.includes("a1"));
     status = 403;
     assert.equal(await enableSessions(held), false);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("a 409 on an activity is posted only when the session holds it, and the away notice stays open", async () => {
+  const real = globalThis.fetch;
+  const sent: unknown[] = [];
+  let listed: unknown[] = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.method === "POST") {
+      sent.push(await request.json());
+      return new Response(JSON.stringify({ message: "conflict" }), { status: 409, headers: { "Content-Type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ entities: listed }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  try {
+    // The turn is closed: Shortcut holds an earlier response, not this one.
+    listed = [{ sequence: 1, content: { type: "response", body: "away" } }];
+    assert.equal(await postActivity(held, "sess", 2, "k", "response", "the answer"), false);
+    // A replay: the session holds this very post.
+    listed = [{ sequence: 1, content: { type: "response", body: "the answer" } }];
+    assert.equal(await postActivity(held, "sess", 2, "k", "response", "the answer"), true);
+    listed = [];
+    await postActivity(held, "sess", 2, "k2", "thought", "away", true);
+    await postActivity(held, "sess", 2, "k3", "thought", "heard");
+    assert.equal((sent[2] as { ephemeral?: boolean }).ephemeral, undefined);
+    assert.equal((sent[3] as { ephemeral?: boolean }).ephemeral, true);
   } finally {
     globalThis.fetch = real;
   }

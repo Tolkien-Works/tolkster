@@ -279,6 +279,8 @@ pub struct Activity {
     pub author_id: Option<String>,
     #[serde(default)]
     pub content: Value,
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
     pub signal: Option<String>,
     pub created_at: String,
 }
@@ -493,22 +495,34 @@ pub fn activity_body(input: &ActivityInput, turn: u64, key: &str) -> Value {
     body
 }
 
+// Whether the session's activities hold this post: one under its idempotency key, or one the
+// agent wrote of the same type and body, for a listing that doesn't echo the key.
+pub fn holds_post(activities: &[Activity], agent_member_id: &str, key: &str, content: &Value) -> bool {
+    activities.iter().any(|a| a.idempotency_key.as_deref() == Some(key) || (a.author_id.as_deref() == Some(agent_member_id) && a.content["type"] == content["type"] && a.content["body"] == content["body"]))
+}
+
 // Posted in the session's turn, with `input.id` as its idempotency key when given, so a run
-// again posts nothing more: Shortcut's time for it. A 409 in the turn still current is a key
-// Shortcut holds, posted, as the Worker counts it (src/worker/shortcut/token.ts); one whose
+// again posts nothing more: Shortcut's time for it. A 409 in the turn still current is posted
+// only when the session's activities hold the post, as the Worker counts it
+// (src/worker/shortcut/token.ts): a closed turn answers 409 too, and is an error. One whose
 // turn a prompt moved on between the read and the post is sent again once, in the new turn.
 pub fn post(agent: &Agent, input: &ActivityInput) -> Result<String, Error> {
     let key = input.id.clone().unwrap_or_else(new_uuid);
     let path = format!("{}/activities", session_path(&input.session_id)?);
-    let mut turn = session(agent, &input.session_id)?.turn;
+    let read = session(agent, &input.session_id)?;
+    let mut turn = read.turn;
     let mut again = true;
     loop {
-        match send(agent, Method::POST, &path, Some(&activity_body(input, turn, &key)), "the activity", Repeat::Safe)? {
+        let body = activity_body(input, turn, &key);
+        match send(agent, Method::POST, &path, Some(&body), "the activity", Repeat::Safe)? {
             (200..=299, created) => return Ok(created["created_at"].as_str().map_or_else(now_iso, time)),
             (409, _) => {
                 let now = session(agent, &input.session_id)?.turn;
                 if now == turn {
-                    return Ok(now_iso());
+                    if holds_post(&activities(agent, &input.session_id)?, &read.agent_member_id, &key, &body["content"]) {
+                        return Ok(now_iso());
+                    }
+                    return Err(refused("the activity", 409));
                 }
                 if !again {
                     return Err(refused("the activity", 409));

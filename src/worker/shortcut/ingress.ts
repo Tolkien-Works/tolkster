@@ -86,7 +86,8 @@ async function act(env: Env, event: SessionEvent & { turn: number }, delegation:
   const listening = await Promise.race([relay(env).listening().catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), PRESENCE_DEADLINE_MS))]);
   const away = listening === false;
   const said = away ? AWAY : phrase(event.kind === "ownerStopped" ? "stopping" : event.kind === "sessionStarted" && event.sessionKind === "delegation" ? "acknowledging" : "heard");
-  const posted = await answer(env, event.sessionId, turn, `ack:${event.deliveryId}`, away ? "response" : "thought", said);
+  // AWAY is a thought that stays: a response would close the turn the answer is yet to come in.
+  const posted = await answer(env, event.sessionId, turn, `ack:${event.deliveryId}`, "thought", said, away);
   const identifier = `sc-${event.issueId.slice("shortcut:".length)}`;
   const ingested = await ingestSession(env, event, identifier, started, delegation === null ? [] : [delegation]);
   const why = whyUnanswered({ request: true, mapped: true, posted, ingested });
@@ -101,14 +102,14 @@ async function act(env: Env, event: SessionEvent & { turn: number }, delegation:
 }
 
 // Posted on the session with the install's token: whether it was. Never throws.
-async function answer(env: Env, sessionId: string, turn: number, key: string, type: "thought" | "response", body: string): Promise<boolean> {
+async function answer(env: Env, sessionId: string, turn: number, key: string, type: "thought" | "response", body: string, lasting = false): Promise<boolean> {
   try {
     const tokens = await relay(env).shortcutToken();
     if (tokens === null) {
       warn("shortcut_not_installed", { sessionId });
       return false;
     }
-    const posted = await postActivity(tokens, sessionId, turn, key, type, body);
+    const posted = await postActivity(tokens, sessionId, turn, key, type, body, lasting);
     if (posted) info("activity_posted", { sessionId, type });
     return posted;
   } catch (thrown) {
