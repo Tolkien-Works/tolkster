@@ -193,11 +193,13 @@ pub enum Resume {
 pub enum Order {
     // `session_id`: the request's session, None for the issue's own read.
     ReadIssue { session_id: Option<Id> },
-    // `orchestrate`: the worker works through the issue's sub-issues.
+    // `orchestrate`: the worker works through the issue's sub-issues. `waited`: the request
+    // was told it waits (`busy`, `blocked`), a response that ended its round, so the start
+    // says it began in a line that stays.
     // `worktree_id`: the worktree the machine holds, in which a start that never began is
     // launched again (executor::start); None names none. `host`: the paired host the Durable
     // Object granted its slot on, None for this machine.
-    StartWorker { session_id: Id, orchestrate: bool, worktree_id: Option<WorktreeId>, host: Option<String> },
+    StartWorker { session_id: Id, orchestrate: bool, waited: bool, worktree_id: Option<WorktreeId>, host: Option<String> },
     // `session_id` None, for the owner's comment, when no session has given the worker a
     // request: the line names the issue, not a session.
     DeliverMessage { worktree_id: WorktreeId, session_id: Option<Id>, comment: bool },
@@ -401,6 +403,7 @@ fn order(kind: Kind, args: &Value) -> Option<Order> {
         Kind::StartWorker => Order::StartWorker {
             session_id: session()?,
             orchestrate: flag("orchestrate")?,
+            waited: flag("waited")?,
             worktree_id: maybe_worktree()?,
             host: optional(args, "host", |host| host.as_str().filter(|host| plain_host(host)).map(String::from))?,
         },

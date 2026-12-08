@@ -162,8 +162,8 @@ test("an update carries the head it was decided on, never a later one", () => {
 test("a command goes on the wire with its args read from its store as it is now", () => {
   const s = held();
   const wire = (c: Command) => toWire(c, s, "TW-1");
-  assert.deepEqual(wire(command("startWorker", { session: S, orchestrate: true, worktree: null })), { type: "command", id: `${ISSUE}.1`, kind: "startWorker", issueId: ISSUE, identifier: "TW-1", version: 4, urgent: false, args: { sessionId: S, orchestrate: true } });
-  assert.deepEqual(wire(command("startWorker", { session: S, orchestrate: false, worktree: "repo::C:/w/tw-1" })).args, { sessionId: S, orchestrate: false, worktreeId: "repo::C:/w/tw-1" });
+  assert.deepEqual(wire(command("startWorker", { session: S, orchestrate: true, waited: true, worktree: null })), { type: "command", id: `${ISSUE}.1`, kind: "startWorker", issueId: ISSUE, identifier: "TW-1", version: 4, urgent: false, args: { sessionId: S, orchestrate: true, waited: true } });
+  assert.deepEqual(wire(command("startWorker", { session: S, orchestrate: false, worktree: "repo::C:/w/tw-1" })).args, { sessionId: S, orchestrate: false, waited: false, worktreeId: "repo::C:/w/tw-1" });
   assert.deepEqual(wire(command("stopWorker")).args, { worktreeId: WT, sessionId: S });
   assert.equal(wire(command("stopWorker")).urgent, true);
   assert.deepEqual(wire(command("deliverMessage", { session: S })).args, { worktreeId: WT, sessionId: S });

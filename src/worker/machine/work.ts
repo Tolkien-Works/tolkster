@@ -233,11 +233,18 @@ function noteReplied(ctx: Ctx, root: string | undefined, at: unknown): void {
   if (mergeEvent(ctx.s, event, ctx.nowMs) === "fresh") ctx.apply(event);
 }
 
+// Whether the request was told it waits (`busy`, `blocked`): a response, which ended its round,
+// so its start says it began in a line of its own.
+function waitedFor(ctx: Ctx, session: string, at: string): boolean {
+  const { notices } = ctx.s.facts;
+  return notices.includes(`busy:${session}:${at}`) || notices.some((key) => key.startsWith(`blocked:${session}:${at}:`));
+}
+
 function requested(ctx: Ctx, e: Extract<Event, { kind: "workRequested" }>): void {
   const w = ctx.s.work;
   const by = { session: e.session, at: e.at };
   const worktree = ctx.s.facts.worktree?.id ?? null;
-  const start = () => void command(ctx, WORK, "startWorker", { session: e.session, orchestrate: e.orchestrate, worktree, host: worktree === null ? (e.host ?? null) : null });
+  const start = () => void command(ctx, WORK, "startWorker", { session: e.session, orchestrate: e.orchestrate, waited: waitedFor(ctx, e.session, e.at), worktree, host: worktree === null ? (e.host ?? null) : null });
   if (w === null || w.state === "reaped") {
     beginWork(ctx);
     ctx.s.work!.requestedBy = by;
@@ -456,7 +463,7 @@ export function workResult(ctx: Ctx, kind: string, result: CommandResult, data: 
         // A start that never began, `lost` or failed before its worktree was known, finds it
         // with no agent: sent again, naming it, which listen relaunches in alone. Once.
         if (w.neverBegan && data.launched !== true && params.worktree == null && f.worktree !== null) {
-          command(ctx, WORK, "startWorker", { session: params.session, orchestrate: params.orchestrate === true, worktree: f.worktree.id, host: null });
+          command(ctx, WORK, "startWorker", { session: params.session, orchestrate: params.orchestrate === true, waited: params.waited === true, worktree: f.worktree.id, host: null });
           return;
         }
         // A start that named the worktree and launched nothing was refused there: no relaunch
