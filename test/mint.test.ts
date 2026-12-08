@@ -64,7 +64,7 @@ test("a token is for one repo and its purpose's permissions, and only a repo of 
     assert.deepEqual([calls[2][0], calls[2][1].method, (calls[2][1].headers as Record<string, string>).Authorization], ["https://api.github.com/installation/token", "DELETE", "Bearer ghs_secret"]);
   });
   await github(() => minted("x", "y"), async (calls) => {
-    assert.equal((await installationToken(env, "not a repo", "read", 0)).status, 400);
+    for (const repo of ["not a repo", "a/..", "a/."]) assert.equal((await installationToken(env, repo, "read", 0)).status, 400, repo);
     assert.equal(calls.length, 0);
   });
 });
@@ -85,7 +85,7 @@ test("one set of secrets mints for each owner through its own installation, look
 test("an owner without the app is refused in the Worker's words, and a refused cached installation is looked up again once", async () => {
   await github((url) => (lookup(url) ? new Response(JSON.stringify({ message: "GitHub's text" }), { status: 404 }) : minted("a", "b")), async (calls) => {
     const answer = await installationToken(env, "a/b", "read", 0);
-    assert.deepEqual(answer, { status: 422, body: { refused: "the GitHub App isn't installed on a for a/b: install it on a" }, reason: "not_installed" });
+    assert.deepEqual(answer, { status: 422, body: { refused: "the GitHub App isn't installed on a, or not given a/b: install it there" }, reason: "not_installed" });
     assert.equal(calls.length, 1);
   });
   // Reinstalled: the cached 1 is refused, and the token is minted through 2.
@@ -134,10 +134,14 @@ test("GitHub's refusal is the Worker's own words: a 5xx or a spent budget may pa
     assert.equal((await installationToken({ ...env, GITHUB_APP_KEY: "not a key" }, "a/b", "read", 0)).status, 422);
     assert.equal(calls.length, 0);
   });
-  const record = (url: string) => new Response(JSON.stringify(url.includes("/installations") ? [{ id: 7, account: { login: "o" } }, { id: "8" }] : { events: ["push", 3, "status"], slug: "owl", owner: { login: "o" } }), { status: 200 });
+  const record = (url: string) => new Response(JSON.stringify(url.includes("/installations") ? [{ id: 7, account: { login: "o" } }, { id: "8" }, { id: 9, account: { login: "o\u001b[2J" } }] : { events: ["push", 3, "status"], slug: "owl", owner: { login: "o" } }), { status: 200 });
   // The app's record needs no installation, as `github app create` reads it before there is one.
   await github(record, async () => {
     assert.deepEqual((await appRecord({ GITHUB_APP_KEY: PKCS1, GITHUB_APP_ID: "5078799" }, 0)).body, { events: ["push", "status"], slug: "owl", accounts: ["o"] });
+  });
+  // Past a page, the rest would go unread.
+  await github((url) => new Response(JSON.stringify(url.includes("/installations") ? Array.from({ length: 100 }, (_, i) => ({ id: i, account: { login: `o${i}` } })) : { events: [], slug: "owl" })), async () => {
+    assert.equal((await appRecord(env, 0)).status, 422);
   });
 });
 

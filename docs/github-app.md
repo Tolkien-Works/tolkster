@@ -79,7 +79,8 @@ required approval leaves auto-merge waiting for good.
 
 ## The budget
 
-Workers, `listen`, reviews and reaping spend the rate limit of their repo's installation.
+Workers, `listen`, reviews and reaping spend their repo's installation's rate limit, which
+the gateway counts as one budget.
 
 - A spent budget is its own error (`Error::RateLimited`, exit 1) carrying the wait until
   its reset (`github/app.rs`, `respond`). The gateway holds calls unmade while it is spent

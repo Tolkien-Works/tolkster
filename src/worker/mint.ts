@@ -75,8 +75,9 @@ export const HEADERS = { Accept: "application/vnd.github+json", "X-GitHub-Api-Ve
 // through the installation on `owner`. A cached installation GitHub refuses is looked up again
 // once, as the app may have been reinstalled there.
 export async function installationToken(env: AppKey, repo: string, purpose: Purpose | typeof BUILD_PERMISSIONS, nowMs: number): Promise<Answer> {
-  if (!REPO.test(repo)) return { status: 400, body: { refused: "not a GitHub repo, owner/name" }, reason: "repo" };
   const [owner, name] = repo.split("/");
+  // A name of `.` or `..` would move the lookup's path.
+  if (!REPO.test(repo) || name === "." || name === "..") return { status: 400, body: { refused: "not a GitHub repo, owner/name" }, reason: "repo" };
   const permissions = typeof purpose === "string" ? PURPOSES[purpose] : purpose;
   const key = owner.toLowerCase();
   const cached = installationOf.get(key);
@@ -102,6 +103,8 @@ export async function installationToken(env: AppKey, repo: string, purpose: Purp
   return { status: 200, body: { token, expiresAt: typeof minted.body?.expires_at === "string" ? minted.body.expires_at : null } };
 }
 
+const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
+
 // Each owner's installation ID, by its login in lower case, for this isolate's life.
 const installationOf = new Map<string, number>();
 
@@ -109,7 +112,7 @@ const installationOf = new Map<string, number>();
 // is an account the app isn't installed on, or a repo it wasn't given.
 async function installation(env: AppKey, owner: string, name: string, nowMs: number): Promise<number | Answer> {
   const found = await call(env, "GET", `/repos/${owner}/${name}/installation`, nowMs);
-  if (found.status === 404) return { status: 422, body: { refused: `the GitHub App isn't installed on ${owner} for ${owner}/${name}: install it on ${owner}` }, reason: "not_installed" };
+  if (found.status === 404) return { status: 422, body: { refused: `the GitHub App isn't installed on ${owner}, or not given ${owner}/${name}: install it there` }, reason: "not_installed" };
   if (found.status !== 200) return refusal(found, "the repo's installation");
   const id = found.body?.id;
   if (typeof id !== "number" || !Number.isSafeInteger(id)) return { status: 502, body: { refused: "GitHub's installation had no ID" }, reason: "github_shape" };
@@ -124,7 +127,8 @@ export function forgetInstallations(): void {
 
 // The app's own record, which only its JWT reads, so it needs no installation: the events
 // its webhook is subscribed to, for `doctor`, and its slug and the logins of the accounts it
-// is installed on, for `github app create` to find an app it made and report where it is.
+// is installed on, for `github app create` to find an app it made and report where it is. A
+// full page fails it, as the rest would go unread, and a login only of GitHub's shape is kept.
 export async function appRecord(env: AppKey, nowMs: number): Promise<Answer> {
   const app = await call(env, "GET", "/app", nowMs);
   if (app.status !== 200) return refusal(app, "the app's record");
@@ -133,7 +137,8 @@ export async function appRecord(env: AppKey, nowMs: number): Promise<Answer> {
   const events = Array.isArray(app.body?.events) ? app.body.events.filter((event) => typeof event === "string") : [];
   const slug = typeof app.body?.slug === "string" ? app.body.slug : null;
   const installs: unknown[] = Array.isArray(listed.body) ? listed.body : [];
-  const accounts = installs.map((install) => (install as { account?: { login?: unknown } | null } | null)?.account?.login).filter((login) => typeof login === "string");
+  if (installs.length >= 100) return { status: 422, body: { refused: "the app is installed on 100 accounts or more" }, reason: "installations" };
+  const accounts = installs.map((install) => (install as { account?: { login?: unknown } | null } | null)?.account?.login).filter((login) => typeof login === "string" && LOGIN.test(login));
   return { status: 200, body: { events, slug, accounts } };
 }
 
