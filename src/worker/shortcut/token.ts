@@ -69,12 +69,13 @@ export async function freshTokens(storage: Storage, nowMs: number, refresh: (ref
   return next;
 }
 
-// Whether a session's activities hold this post: one under its idempotency key, or one of the
-// same type and body, for a listing that doesn't echo the key.
-export function holdsPost(activities: unknown[], key: string, type: string, body: string): boolean {
+// Whether a session's activities hold this post: one under its idempotency key, or one in
+// `turn` of the same type and body, for a listing that doesn't echo the key: a phrase said in
+// another turn, or in none the listing names, is no replay.
+export function holdsPost(activities: unknown[], key: string, turn: number, type: string, body: string): boolean {
   return activities.some((a) => {
-    const activity = a as { idempotency_key?: unknown; content?: { type?: unknown; body?: unknown } } | null;
-    return activity?.idempotency_key === key || (activity?.content?.type === type && activity.content.body === body);
+    const activity = a as { idempotency_key?: unknown; turn?: unknown; content?: { type?: unknown; body?: unknown } } | null;
+    return activity?.idempotency_key === key || (activity?.turn === turn && activity.content?.type === type && activity.content.body === body);
   });
 }
 
@@ -83,13 +84,13 @@ const PAGES = 20;
 
 // Whether Shortcut holds the post, read from the session's activities, oldest first and a page
 // after the last one's sequence. Unread (it throws) is not held.
-async function holds(client: ShortcutV4Client, path: string, key: string, type: string, body: string): Promise<boolean> {
+async function holds(client: ShortcutV4Client, path: string, key: string, turn: number, type: string, body: string): Promise<boolean> {
   let after = 0;
   for (let i = 0; i < PAGES; i++) {
     const answer = (await client.request({ path: `${path}?after=${after}&limit=${PAGE}`, method: "GET", secure: true, format: "json" } as never)) as { entities?: unknown; data?: unknown } | null;
     const page = answer?.entities ?? answer?.data;
     if (!Array.isArray(page)) return false;
-    if (holdsPost(page, key, type, body)) return true;
+    if (holdsPost(page, key, turn, type, body)) return true;
     const newest = Math.max(after, ...page.map((a) => (typeof (a as { sequence?: unknown } | null)?.sequence === "number" ? (a as { sequence: number }).sequence : 0)));
     if (page.length < PAGE || newest <= after) return false;
     after = newest;
@@ -113,7 +114,7 @@ export async function postActivity(tokens: Kept, sessionId: string, turn: number
     const status = (thrown as { status?: unknown } | null)?.status;
     if (status === 409) {
       try {
-        if (await holds(client, path, key, type, body)) return true;
+        if (await holds(client, path, key, turn, type, body)) return true;
       } catch (read) {
         error("shortcut_activity_unread", { sessionId, error: describe(read) });
         return false;

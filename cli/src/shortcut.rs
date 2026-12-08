@@ -281,6 +281,8 @@ pub struct Activity {
     pub content: Value,
     #[serde(default)]
     pub idempotency_key: Option<String>,
+    #[serde(default)]
+    pub turn: Option<u64>,
     pub signal: Option<String>,
     pub created_at: String,
 }
@@ -496,9 +498,10 @@ pub fn activity_body(input: &ActivityInput, turn: u64, key: &str) -> Value {
 }
 
 // Whether the session's activities hold this post: one under its idempotency key, or one the
-// agent wrote of the same type and body, for a listing that doesn't echo the key.
-pub fn holds_post(activities: &[Activity], agent_member_id: &str, key: &str, content: &Value) -> bool {
-    activities.iter().any(|a| a.idempotency_key.as_deref() == Some(key) || (a.author_id.as_deref() == Some(agent_member_id) && a.content["type"] == content["type"] && a.content["body"] == content["body"]))
+// agent wrote in `turn` of the same type and body, for a listing that doesn't echo the key:
+// one that names no turn, or another, is no replay of a post to a turn it has closed.
+pub fn holds_post(activities: &[Activity], agent_member_id: &str, key: &str, turn: u64, content: &Value) -> bool {
+    activities.iter().any(|a| a.idempotency_key.as_deref() == Some(key) || (a.turn == Some(turn) && a.author_id.as_deref() == Some(agent_member_id) && a.content["type"] == content["type"] && a.content["body"] == content["body"]))
 }
 
 // Posted in the session's turn, with `input.id` as its idempotency key when given, so a run
@@ -519,7 +522,7 @@ pub fn post(agent: &Agent, input: &ActivityInput) -> Result<String, Error> {
             (409, _) => {
                 let now = session(agent, &input.session_id)?.turn;
                 if now == turn {
-                    if holds_post(&activities(agent, &input.session_id)?, &read.agent_member_id, &key, &body["content"]) {
+                    if holds_post(&activities(agent, &input.session_id)?, &read.agent_member_id, &key, turn, &body["content"]) {
                         return Ok(now_iso());
                     }
                     return Err(refused("the activity", 409));

@@ -170,16 +170,19 @@ test("a 409 on an activity is posted only when the session holds it, and the awa
   }) as typeof fetch;
   try {
     // The turn is closed: Shortcut holds an earlier response, not this one.
-    listed = [{ sequence: 1, content: { type: "response", body: "away" } }];
+    listed = [{ sequence: 1, turn: 2, content: { type: "response", body: "away" } }];
     assert.equal(await postActivity(held, "sess", 2, "k", "response", "the answer"), false);
     // A replay: the session holds this very post.
-    listed = [{ sequence: 1, content: { type: "response", body: "the answer" } }];
+    // The same words said in an earlier turn are no replay.
+    listed = [{ sequence: 1, turn: 1, content: { type: "response", body: "the answer" } }];
+    assert.equal(await postActivity(held, "sess", 2, "k", "response", "the answer"), false);
+    listed = [{ sequence: 1, turn: 2, content: { type: "response", body: "the answer" } }];
     assert.equal(await postActivity(held, "sess", 2, "k", "response", "the answer"), true);
     listed = [];
     await postActivity(held, "sess", 2, "k2", "thought", "away", true);
     await postActivity(held, "sess", 2, "k3", "thought", "heard");
-    assert.equal((sent[2] as { ephemeral?: boolean }).ephemeral, undefined);
-    assert.equal((sent[3] as { ephemeral?: boolean }).ephemeral, true);
+    assert.equal((sent[3] as { ephemeral?: boolean }).ephemeral, undefined);
+    assert.equal((sent[4] as { ephemeral?: boolean }).ephemeral, true);
   } finally {
     globalThis.fetch = real;
   }

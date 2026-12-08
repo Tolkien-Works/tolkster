@@ -87,12 +87,14 @@ async function act(env: Env, event: SessionEvent & { turn: number }, delegation:
   const away = listening === false;
   const said = away ? AWAY : phrase(event.kind === "ownerStopped" ? "stopping" : event.kind === "sessionStarted" && event.sessionKind === "delegation" ? "acknowledging" : "heard");
   // AWAY is a thought that stays: a response would close the turn the answer is yet to come in.
-  const posted = await answer(env, event.sessionId, turn, `ack:${event.deliveryId}`, "thought", said, away);
+  // A stop's answer is the last word, so it is a response.
+  const stopped = event.kind === "ownerStopped";
+  const posted = await answer(env, event.sessionId, turn, `ack:${event.deliveryId}`, away && stopped ? "response" : "thought", said, away && !stopped);
   const identifier = `sc-${event.issueId.slice("shortcut:".length)}`;
   const ingested = await ingestSession(env, event, identifier, started, delegation === null ? [] : [delegation]);
   const why = whyUnanswered({ request: true, mapped: true, posted, ingested });
   if (why !== null) unanswered(event.sessionId, why, { decision: event.kind });
-  if (ingested && posted && away && event.kind !== "ownerStopped") {
+  if (ingested && posted && away && !stopped) {
     try {
       await relay(env).acknowledgedAway(event.issueId, event.sessionId, event.at);
     } catch (thrown) {

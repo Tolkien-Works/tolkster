@@ -99,7 +99,7 @@ fn session(created_by: &str) -> super::Session {
 }
 
 fn activity(id: &str, sequence: u64, author: &str, kind: &str) -> Activity {
-    serde_json::from_value(json!({ "id": id, "sequence": sequence, "author_id": author, "content": { "type": kind, "body": id }, "signal": null, "created_at": "2026-12-07T05:01:00Z" })).unwrap()
+    serde_json::from_value(json!({ "id": id, "sequence": sequence, "turn": 2, "author_id": author, "content": { "type": kind, "body": id }, "signal": null, "created_at": "2026-12-07T05:01:00Z" })).unwrap()
 }
 
 #[test]
@@ -107,11 +107,13 @@ fn a_409_is_posted_only_when_the_session_holds_the_post() {
     let ours = json!({ "type": "response", "body": "the answer" });
     // The away response closed the turn: the session holds no answer, whoever else spoke.
     let away = vec![activity("away", 1, "agent", "response"), activity("the answer", 2, "owner", "response")];
-    assert!(!holds_post(&away, "agent", "k", &ours));
+    assert!(!holds_post(&away, "agent", "k", 2, &ours));
     // The agent's own answer, or the key echoed, is a replay.
-    assert!(holds_post(&[activity("the answer", 1, "agent", "response")], "agent", "k", &ours));
+    assert!(holds_post(&[activity("the answer", 1, "agent", "response")], "agent", "k", 2, &ours));
+    // The same words in an earlier turn are no replay.
+    assert!(!holds_post(&[activity("the answer", 1, "agent", "response")], "agent", "k", 3, &ours));
     let keyed: Activity = serde_json::from_value(json!({ "id": "x", "sequence": 1, "author_id": "agent", "content": { "type": "thought", "body": "other" }, "idempotency_key": "k", "created_at": "2026-12-07T05:01:00Z" })).unwrap();
-    assert!(holds_post(&[keyed], "agent", "k", &ours));
+    assert!(holds_post(&[keyed], "agent", "k", 2, &ours));
 }
 
 #[test]
