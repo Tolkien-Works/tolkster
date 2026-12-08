@@ -1,6 +1,6 @@
 # Budgets, lanes and trying again
 
-GitHub and Linear each give the app an hourly rate limit that every worker and `listen` shares. One gateway (`cli/src/gateway.rs`) holds what is left of each, decides which calls may go now, and is the one policy for a call that fails. Costs are in [PRs opened as the agent](github-app.md#the-budget) and [Linear's API](linear-api.md#the-budget).
+GitHub (per owner) and Linear each give the app an hourly rate limit that every worker and `listen` shares. One gateway (`cli/src/gateway.rs`) holds what is left of each, decides which calls may go now, and is the one policy for a call that fails. Costs are in [PRs opened as the agent](github-app.md#the-budget) and [Linear's API](linear-api.md#the-budget).
 
 ## The budgets
 

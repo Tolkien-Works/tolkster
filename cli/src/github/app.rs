@@ -246,10 +246,10 @@ impl<'a> AppReader<'a> {
     // One of `Reader`'s writes, its `query` fixed by its caller: GitHub's whole answer, its
     // `errors` included.
     fn write(&mut self, repo: &str, purpose: Purpose, query: &str, variables: Value) -> Result<Value, Error> {
-        let (token, _, _) = self.token_as(repo, purpose)?;
+        let (token, owner, _) = self.token_as(repo, purpose)?;
         (self.beat)();
         let body = json!({ "query": query, "variables": variables }).to_string();
-        let (status, response) = send(self.agent, Method::POST, &format!("{API}/graphql"), &token, &HEADERS, Some(&body), false)?;
+        let (status, response) = send(self.agent, Method::POST, &format!("{API}/graphql"), (&owner, &token), &HEADERS, Some(&body), false)?;
         if status != 200 {
             return Err(refused("the GraphQL call", status, &response));
         }
@@ -259,9 +259,9 @@ impl<'a> AppReader<'a> {
 
 impl Reader for AppReader<'_> {
     fn graphql(&mut self, repo: &str, query: &str, variables: Value) -> Result<Value, Error> {
-        let (token, _, _) = self.token_as(repo, Purpose::Read)?;
+        let (token, owner, _) = self.token_as(repo, Purpose::Read)?;
         (self.beat)();
-        graphql_with(self.agent, &token, query, variables, &READ_HEADERS)
+        graphql_with(self.agent, &owner, &token, query, variables, &READ_HEADERS)
     }
 
     fn update_branch(&mut self, repo: &str, pr: &str, head: &Sha) -> Result<Value, Error> {
@@ -281,7 +281,7 @@ impl Reader for AppReader<'_> {
     fn get(&mut self, repo: &str, path: &str) -> Result<Value, Error> {
         let (token, owner, name) = self.token_as(repo, Purpose::Read)?;
         (self.beat)();
-        let (status, response) = get(self.agent, &format!("{API}/repos/{owner}/{name}/{path}"), &token)?;
+        let (status, response) = get(self.agent, &owner, &format!("{API}/repos/{owner}/{name}/{path}"), &token)?;
         if status != 200 {
             return Err(refused(&format!("reading {path}"), status, &response));
         }
@@ -302,14 +302,14 @@ pub fn app_record(agent: &Agent, files: &Files) -> Result<AppRecord, Error> {
 
 // One GraphQL call: its `data`. GitHub answers most refusals with 200 and `errors`,
 // whose messages hold no credential.
-pub(super) fn graphql(agent: &Agent, token: &str, query: &str, variables: Value) -> Result<Value, Error> {
-    graphql_with(agent, token, query, variables, &HEADERS)
+pub(super) fn graphql(agent: &Agent, owner: &str, token: &str, query: &str, variables: Value) -> Result<Value, Error> {
+    graphql_with(agent, owner, token, query, variables, &HEADERS)
 }
 
-fn graphql_with(agent: &Agent, token: &str, query: &str, variables: Value, headers: &[(&str, &str)]) -> Result<Value, Error> {
+fn graphql_with(agent: &Agent, owner: &str, token: &str, query: &str, variables: Value, headers: &[(&str, &str)]) -> Result<Value, Error> {
     let body = json!({ "query": cost::with_rate_limit(query), "variables": variables }).to_string();
     let read = query.trim_start().starts_with("query");
-    let (status, response) = send(agent, Method::POST, &format!("{API}/graphql"), token, headers, Some(&body), read)?;
+    let (status, response) = send(agent, Method::POST, &format!("{API}/graphql"), (owner, token), headers, Some(&body), read)?;
     if status != 200 {
         return Err(refused("the GraphQL call", status, &response));
     }
@@ -387,24 +387,24 @@ impl Explained {
 pub(super) const HEADERS: [(&str, &str); 3] = [("Accept", "application/vnd.github+json"), ("X-GitHub-Api-Version", "2022-11-28"), ("User-Agent", "tolkster")];
 
 // A query with READ_HEADERS, as one reading `mergeStateStatus` needs.
-pub(super) fn graphql_read(agent: &Agent, token: &str, query: &str, variables: Value) -> Result<Value, Error> {
-    graphql_with(agent, token, query, variables, &READ_HEADERS)
+pub(super) fn graphql_read(agent: &Agent, owner: &str, token: &str, query: &str, variables: Value) -> Result<Value, Error> {
+    graphql_with(agent, owner, token, query, variables, &READ_HEADERS)
 }
 
 // A read's: `mergeStateStatus` is still a preview in GraphQL.
 const READ_HEADERS: [(&str, &str); 3] = [("Accept", "application/vnd.github.merge-info-preview+json"), ("X-GitHub-Api-Version", "2022-11-28"), ("User-Agent", "tolkster")];
 
 // One POST to GitHub's API. The response body, or null when it isn't JSON.
-pub(super) fn post(agent: &Agent, url: &str, bearer: &str, body: Value) -> Result<(u16, Value), Error> {
-    send(agent, Method::POST, url, bearer, &HEADERS, Some(&body.to_string()), false)
+pub(super) fn post(agent: &Agent, owner: &str, url: &str, bearer: &str, body: Value) -> Result<(u16, Value), Error> {
+    send(agent, Method::POST, url, (owner, bearer), &HEADERS, Some(&body.to_string()), false)
 }
 
-pub(super) fn patch(agent: &Agent, url: &str, bearer: &str, body: Value) -> Result<(u16, Value), Error> {
-    send(agent, Method::PATCH, url, bearer, &HEADERS, Some(&body.to_string()), false)
+pub(super) fn patch(agent: &Agent, owner: &str, url: &str, bearer: &str, body: Value) -> Result<(u16, Value), Error> {
+    send(agent, Method::PATCH, url, (owner, bearer), &HEADERS, Some(&body.to_string()), false)
 }
 
-pub(super) fn get(agent: &Agent, url: &str, bearer: &str) -> Result<(u16, Value), Error> {
-    send(agent, Method::GET, url, bearer, &HEADERS, None, true)
+pub(super) fn get(agent: &Agent, owner: &str, url: &str, bearer: &str) -> Result<(u16, Value), Error> {
+    send(agent, Method::GET, url, (owner, bearer), &HEADERS, None, true)
 }
 
 // A token's revoke, made whatever the gateway holds: it shortens a token's life, and costs
@@ -419,29 +419,35 @@ fn delete(agent: &Agent, url: &str, bearer: &str) -> Result<(), Error> {
 
 // One call to GitHub's API, timed under its call site (`cost::site`) to the last byte of
 // its response. `read` says it changes nothing, so a normal lane's waits on a low budget.
-// The gateway admits it first (gateway.rs), and its response's count is the gateway's.
-fn send(agent: &Agent, method: Method, url: &str, bearer: &str, headers: &[(&str, &str)], body: Option<&str>, read: bool) -> Result<(u16, Value), Error> {
-    let budget = budget(url);
-    gateway::admit(Api::GitHub, &[budget], read)?;
+// The gateway admits it first (gateway.rs), and its response's count is the gateway's, kept
+// for the installation of `owner`, whose rate limit it spends.
+fn send(agent: &Agent, method: Method, url: &str, (owner, bearer): (&str, &str), headers: &[(&str, &str)], body: Option<&str>, read: bool) -> Result<(u16, Value), Error> {
+    let budget = budget(owner, url);
+    gateway::admit(Api::GitHub, &[&budget], read)?;
     let started = Instant::now();
-    let responded = send_json(agent, method, url, bearer, headers, body).map_err(Error::from).and_then(|response| respond(response, budget));
+    let responded = send_json(agent, method, url, bearer, headers, body).map_err(Error::from).and_then(|response| respond(response, owner, &budget));
     trace::slow(|| format!("github {}", cost::current()), started);
     responded
 }
 
-// The installation's budget a call to `url` spends: GraphQL's, else REST's (`core`).
-fn budget(url: &str) -> &'static str {
-    match url.strip_prefix(API) {
+// The budget a call to `url` spends: GraphQL's, else REST's (`core`), of `owner`'s
+// installation, which has its own rate limit. Lower case, as GitHub's logins are one.
+fn budget(owner: &str, url: &str) -> String {
+    scoped(owner, match url.strip_prefix(API) {
         Some("/graphql") => "graphql",
         _ => "core",
-    }
+    })
+}
+
+fn scoped(owner: &str, resource: &str) -> String {
+    format!("{}/{resource}", owner.to_ascii_lowercase())
 }
 
 // Every response from GitHub's API but a delete's: its status, and its body, or null when
 // that isn't JSON. A spent budget is `Error::RateLimited` whatever the call (`spent`), a
 // low one is logged (`gateway::log_low`) and so is each call's cost (`cost::line`). The count of
 // `budget`, the one the call spent, is noted in the gateway, as is its being spent.
-fn respond(mut response: ureq::http::Response<ureq::Body>, budget: &'static str) -> Result<(u16, Value), Error> {
+fn respond(mut response: ureq::http::Response<ureq::Body>, owner: &str, budget: &str) -> Result<(u16, Value), Error> {
     let status = response.status().as_u16();
     let limits = Limits::read(|name| http::header(&response, name));
     let text = response.body_mut().read_to_string()?;
@@ -451,14 +457,14 @@ fn respond(mut response: ureq::http::Response<ureq::Body>, budget: &'static str)
         trace::event(Call::Cost(line));
     }
     let spent = spent(status, &limits, &body, now);
-    if limits.resource.as_deref().is_none_or(|r| r == budget) {
+    if limits.resource.as_deref().is_none_or(|r| scoped(owner, r) == budget) {
         gateway::note(Api::GitHub, budget, limits.limit, limits.remaining, limits.reset.map(|reset| reset.saturating_mul(1000)));
         if let Some(wait) = spent.as_ref().and_then(Error::rate_limited) {
             gateway::spent(Api::GitHub, &[budget], wait);
         }
     } else {
         // A resource the gateway doesn't note (`search`) is still logged when low.
-        gateway::log_low(Api::GitHub, limits.resource.as_deref().unwrap_or("api"), limits.limit, limits.remaining, limits.reset.map(|reset| reset.saturating_mul(1000)));
+        gateway::log_low(Api::GitHub, &scoped(owner, limits.resource.as_deref().unwrap_or("api")), limits.limit, limits.remaining, limits.reset.map(|reset| reset.saturating_mul(1000)));
     }
     match spent {
         Some(error) => Err(error),

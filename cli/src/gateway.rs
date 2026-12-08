@@ -1,7 +1,7 @@
 // The gateway to the APIs whose budget Tolkster spends, GitHub's and Linear's, and the one
 // policy for a call that fails (docs/budget.md). Each budget is kept as its API's responses
-// last said, and each call runs in a lane: an urgent one waits only on a spent budget, a
-// normal read on a low one too. What a failure comes to and how long it waits are decided
+// last said (GitHub's per installation, named by its owner), and each call runs in a lane:
+// an urgent one waits only on a spent budget, a normal read on a low one too. What a failure comes to and how long it waits are decided
 // here: nothing else sleeps for a budget or repeats a call through it. A call outside it
 // that couldn't be answered (the Worker's, the manifest's code exchange) is repeated by
 // `http::retried` alone. Orca has no budget, and its one resend is `Orca::send`'s, as Orca's
@@ -96,7 +96,7 @@ pub fn until(reset_ms: u64, now_ms: u64) -> Duration {
 #[derive(Clone, Debug, PartialEq)]
 struct Budget {
     api: Api,
-    name: &'static str,
+    name: String,
     limit: Option<u64>,
     remaining: u64,
     reset_ms: u64,
@@ -131,7 +131,7 @@ impl Budgets {
     // and a budget only falls within its window, so a count for the window held is kept only
     // when lower, one for an earlier window never, and one for a later window replaces it.
     // A count no longer believed (`Budget::ends`) is replaced by any.
-    pub fn note(&mut self, api: Api, name: &'static str, limit: Option<u64>, remaining: Option<u64>, reset_ms: Option<u64>, now_ms: u64) {
+    pub fn note(&mut self, api: Api, name: &str, limit: Option<u64>, remaining: Option<u64>, reset_ms: Option<u64>, now_ms: u64) {
         let (Some(remaining), Some(reset_ms)) = (remaining, reset_ms) else { return };
         match self.0.iter_mut().find(|b| b.api == api && b.name == name) {
             Some(held) if held.ends() > now_ms && reset_ms < held.reset_ms => {}
@@ -140,18 +140,18 @@ impl Budgets {
                 held.limit = limit.or(held.limit);
             }
             Some(held) => (held.limit, held.remaining, held.reset_ms, held.noted_ms) = (limit, remaining, reset_ms, now_ms),
-            None => self.0.push(Budget { api, name, limit, remaining, reset_ms, noted_ms: now_ms, held_ms: 0 }),
+            None => self.0.push(Budget { api, name: name.into(), limit, remaining, reset_ms, noted_ms: now_ms, held_ms: 0 }),
         }
     }
 
     // A response that said the budgets `names` are spent: each is held for `wait` from
     // `now_ms`, the wait the API gave, and no longer, whatever its window's reset.
-    pub fn spent(&mut self, api: Api, names: &[&'static str], wait: Duration, now_ms: u64) {
+    pub fn spent(&mut self, api: Api, names: &[&str], wait: Duration, now_ms: u64) {
         let until_ms = now_ms.saturating_add(u64::try_from(wait.as_millis()).unwrap_or(u64::MAX));
         for &name in names {
             match self.0.iter_mut().find(|b| b.api == api && b.name == name) {
                 Some(held) => held.held_ms = held.held_ms.max(until_ms),
-                None => self.0.push(Budget { api, name, limit: None, remaining: 0, reset_ms: 0, noted_ms: now_ms, held_ms: until_ms }),
+                None => self.0.push(Budget { api, name: name.into(), limit: None, remaining: 0, reset_ms: 0, noted_ms: now_ms, held_ms: until_ms }),
             }
         }
     }
@@ -177,7 +177,7 @@ impl Budgets {
     // low. A budget past its reset says nothing, so the first call after it goes, and its
     // response says the next window's count.
     pub fn admit(&self, api: Api, names: &[&str], read: bool, lane: Lane, now_ms: u64) -> Result<(), Error> {
-        let ours = self.0.iter().filter(|b| b.api == api && names.contains(&b.name));
+        let ours = self.0.iter().filter(|b| b.api == api && names.contains(&b.name.as_str()));
         let held = ours.clone().map(|b| b.held_ms).filter(|&held| held > now_ms);
         let current = ours.filter(|b| b.ends() > now_ms);
         let spent = current.clone().filter(|b| b.remaining == 0).map(Budget::ends).chain(held).max();
@@ -243,7 +243,7 @@ pub fn log_low(api: Api, name: &str, limit: Option<u64>, remaining: Option<u64>,
     }
 }
 
-pub fn note(api: Api, name: &'static str, limit: Option<u64>, remaining: Option<u64>, reset_ms: Option<u64>) {
+pub fn note(api: Api, name: &str, limit: Option<u64>, remaining: Option<u64>, reset_ms: Option<u64>) {
     log_low(api, name, limit, remaining, reset_ms);
     budgets().note(api, name, limit, remaining, reset_ms, now_ms());
 }
@@ -252,7 +252,7 @@ pub fn shown(now_ms: u64) -> Vec<Shown> {
     budgets().shown(now_ms)
 }
 
-pub fn spent(api: Api, names: &[&'static str], wait: Duration) {
+pub fn spent(api: Api, names: &[&str], wait: Duration) {
     budgets().spent(api, names, wait, now_ms());
 }
 
