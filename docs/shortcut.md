@@ -9,7 +9,8 @@ triage, chains and the rebuild are Linear's alone.
 - **Sessions** (`session.created`, `session.prompted`) are the work: a start, a prompt or,
   by its `stop` signal, a stop. Shortcut opens a session per assignment, so an assigned
   session carries its delegation, at its own time. The Worker answers with the phrases of [voice](voice.md) as
-  an ephemeral thought, or AWAY as a response, posted in the session's `turn`. The relay's
+  an ephemeral thought, or AWAY as a thought that stays (a response closes the turn the answer
+  follows in), posted in the session's `turn`. The relay's
   own posts (AWAY at `quiet`, the chain refusal) use the newest turn kept or the refused
   event's, and without one, or the install, post nothing.
 - **Observer deliveries** say who took the agent off a story and where the story moved. They
@@ -67,6 +68,7 @@ The Worker secrets are `ShortcutEnv`'s. Unset, the webhook and the install answe
   story's ID) fails its call, never reads as empty.
 - The CLI resends a Shortcut call only when it is a read, a keyed activity or a versioned
   PATCH: never a comment.
+- A 409 on an activity counts as posted only when the session holds it: a closed turn gives one too.
 - Among several repos, only the owner's newest prompt in the request's session naming one
   picks it.
 - An install for any workspace but `SHORTCUT_WORKSPACE_ID` is refused, and the tokens never

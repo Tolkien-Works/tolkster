@@ -168,7 +168,7 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
   // for a Linear issue, the Shortcut install's for a story, in the turn `turn` names. Whether it
   // was posted; never throws. `key` makes a repeat on Shortcut post nothing more, so it must be the
   // same on every attempt at one post (an away notice's own key, not its command's ID).
-  private async respond(issueId: string | null, sessionId: string, turn: number | null, key: string, body: string, failure: string): Promise<boolean> {
+  private async respond(issueId: string | null, sessionId: string, turn: number | null, key: string, body: string, failure: string, closing = true): Promise<boolean> {
     if (issueId === null || !isShortcutKey(issueId)) return withToken(this.env, sessionId, failure, (token) => createActivity(token, { agentSessionId: sessionId, content: { type: "response", body } }));
     try {
       const tokens = await this.shortcutToken();
@@ -176,7 +176,8 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
         warn(failure, { sessionId, installed: tokens !== null, turn: turn !== null });
         return false;
       }
-      return await postActivity(tokens, sessionId, turn, key, "response", body);
+      // A notice an answer follows is a thought that stays on Shortcut: a response closes its turn.
+      return await (closing ? postActivity(tokens, sessionId, turn, key, "response", body) : postActivity(tokens, sessionId, turn, key, "thought", body, true));
     } catch (thrown) {
       error(failure, { sessionId, error: describe(thrown) });
       return false;
@@ -659,7 +660,7 @@ export class Relay extends DurableObject<LinearApp & ShortcutApp> {
     // A resend's, once its result landed after all, or once `listen` has connected, says
     // nothing: the latter fails, clearing its key for a later absence.
     if (!s.queue.some((q) => q.id === c.id)) return;
-    const said = s.away && (kindOf(s, session) === "note" || (await this.respond(c.issue, session, await sessionTurn(this.ctx.storage, session), typeof c.params.key === "string" ? c.params.key : `away:${c.id}`, AWAY, "away_failed")));
+    const said = s.away && (kindOf(s, session) === "note" || (await this.respond(c.issue, session, await sessionTurn(this.ctx.storage, session), typeof c.params.key === "string" ? c.params.key : `away:${c.id}`, AWAY, "away_failed", false)));
     if (s.away) (said ? info : warn)("away_said", { sessionId: session, issueId: c.issue, said });
     const pending: Command[] = [];
     try {
