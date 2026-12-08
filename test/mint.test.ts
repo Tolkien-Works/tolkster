@@ -148,12 +148,17 @@ test("GitHub's refusal is the Worker's own words: a 5xx or a spent budget may pa
   const record = (url: string) => new Response(JSON.stringify(url.includes("/installations") ? [{ id: 7, account: { login: "o" } }, { id: "8" }, { id: 9, account: { login: "o\u001b[2J" } }] : { events: ["push", 3, "status"], slug: "owl", owner: { login: "o" } }), { status: 200 });
   // The app's record needs no installation, as `github app create` reads it before there is one.
   await github(record, async () => {
-    assert.deepEqual((await appRecord({ GITHUB_APP_KEY: PKCS1, GITHUB_APP_ID: "5078799" }, 0)).body, { events: ["push", "status"], slug: "owl", accounts: ["o"] });
+    // A stranger's installation of a public app isn't listed.
+    assert.deepEqual((await appRecord({ GITHUB_APP_KEY: PKCS1, GITHUB_APP_ID: "5078799", GITHUB_OWNERS: "O" }, 0)).body, { events: ["push", "status"], slug: "owl", accounts: ["o"] });
   });
-  // Past a page, the rest would go unread.
-  await github((url) => new Response(JSON.stringify(url.includes("/installations") ? Array.from({ length: 100 }, (_, i) => ({ id: i, account: { login: `o${i}` } })) : { events: [], slug: "owl" })), async () => {
-    assert.equal((await appRecord(env, 0)).status, 422);
-  });
+  // Every page is read; past the last one read, the rest would go unread.
+  const pages = (count: number) => (url: string) => {
+    const page = Number(/[?&]page=(\d+)/.exec(url)?.[1] ?? 0);
+    const listed = Array.from({ length: Math.max(0, Math.min(100, count - (page - 1) * 100)) }, (_, i) => ({ id: page * 1000 + i, account: { login: page === 2 && i === 0 ? "acme" : `o${page}x${i}` } }));
+    return new Response(JSON.stringify(url.includes("/installations") ? listed : { events: [], slug: "owl" }));
+  };
+  await github(pages(150), async () => assert.deepEqual((await appRecord(env, 0)).body, { events: [], slug: "owl", accounts: ["acme"] }));
+  await github(pages(1000), async () => assert.equal((await appRecord(env, 0)).status, 422));
 });
 
 test("the purposes are the CLI's, and only those that must may write contents", () => {

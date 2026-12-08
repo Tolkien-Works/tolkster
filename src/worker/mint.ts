@@ -22,7 +22,7 @@ export interface GitHubApp {
 }
 
 export const APP_SECRETS = ["GITHUB_APP_KEY", "GITHUB_APP_ID"] as const;
-type AppKey = Required<Pick<GitHubApp, (typeof APP_SECRETS)[number]>> & GitHubApp;
+export type AppKey = Required<Pick<GitHubApp, (typeof APP_SECRETS)[number]>> & GitHubApp;
 
 // Whether `owner` is one of GITHUB_OWNERS, ignoring case, as GitHub does. Unset, none is.
 export function serves(env: GitHubApp, owner: string): boolean {
@@ -136,21 +136,30 @@ export function forgetInstallations(): void {
 }
 
 // The app's own record, which only its JWT reads, so it needs no installation: the events
-// its webhook is subscribed to, for `doctor`, and its slug and the logins of the accounts it
-// is installed on, for `github app create` to find an app it made and report where it is. A
-// full page fails it, as the rest would go unread, and a login only of GitHub's shape is kept.
+// its webhook is subscribed to, for `doctor`, and its slug and the logins of the accounts in
+// GITHUB_OWNERS it is installed on, for `github app create` to find an app it made and report
+// where it is: no stranger's. Installations past `INSTALL_PAGES` pages fail it, as the rest
+// would go unread.
 export async function appRecord(env: AppKey, nowMs: number): Promise<Answer> {
   const app = await call(env, "GET", "/app", nowMs);
   if (app.status !== 200) return refusal(app, "the app's record");
-  const listed = await call(env, "GET", "/app/installations?per_page=100", nowMs);
-  if (listed.status !== 200) return refusal(listed, "the app's installations");
+  const installs: unknown[] = [];
+  for (let page = 1; ; page++) {
+    if (page > INSTALL_PAGES) return { status: 422, body: { refused: `the app is installed on over ${INSTALL_PAGES * 100} accounts` }, reason: "installations" };
+    const listed = await call(env, "GET", `/app/installations?per_page=100&page=${page}`, nowMs);
+    if (listed.status !== 200) return refusal(listed, "the app's installations");
+    const listedPage: unknown[] = Array.isArray(listed.body) ? listed.body : [];
+    installs.push(...listedPage);
+    if (listedPage.length < 100) break;
+  }
   const events = Array.isArray(app.body?.events) ? app.body.events.filter((event) => typeof event === "string") : [];
   const slug = typeof app.body?.slug === "string" ? app.body.slug : null;
-  const installs: unknown[] = Array.isArray(listed.body) ? listed.body : [];
-  if (installs.length >= 100) return { status: 422, body: { refused: "the app is installed on 100 accounts or more" }, reason: "installations" };
-  const accounts = installs.map((install) => (install as { account?: { login?: unknown } | null } | null)?.account?.login).filter((login) => typeof login === "string" && LOGIN.test(login));
+  const logins = installs.map((install) => (install as { account?: { login?: unknown } | null } | null)?.account?.login);
+  const accounts = logins.filter((login) => typeof login === "string" && LOGIN.test(login) && serves(env, login));
   return { status: 200, body: { events, slug, accounts } };
 }
+
+const INSTALL_PAGES = 10;
 
 // Whether a mint's response lists `owner/name` among the repositories its token covers,
 // ignoring case, as GitHub does.

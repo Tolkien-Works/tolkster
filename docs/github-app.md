@@ -131,9 +131,10 @@ The app's webhook tells the Worker of each PR event in a repo it is installed on
 ([Review feedback](review-feedback.md#the-webhook)).
 
 - **Endpoint.** `POST <WORKER_URL>/webhooks/github`. The Worker verifies
-  `X-Hub-Signature-256` against `GITHUB_WEBHOOK_SECRET` and refuses everything while it is
-  unset, and drops a delivery from a repo whose owner isn't in `GITHUB_OWNERS`. It maps a delivery to IDs-only events through the intake, and keeps a push to a
-  default branch as the repo's base tip ([The base tip](realtime.md#the-base-tip)).
+  `X-Hub-Signature-256` against `GITHUB_WEBHOOK_SECRET`, refuses everything while it or
+  `GITHUB_OWNERS` is unset, and drops a delivery from an owner not in `GITHUB_OWNERS`. It
+  maps a delivery to IDs-only events through the intake, and keeps a push to a default
+  branch as the repo's base tip ([The base tip](realtime.md#the-base-tip)).
 - **Events.** `GITHUB_EVENTS` in `src/worker/github.ts` is the list, pinned by a test;
   `doctor` fails each the app isn't subscribed to. `status` names no PR, so the
   intake maps its SHA to an issue ([events](state-machine.md#events)). `check_suite`

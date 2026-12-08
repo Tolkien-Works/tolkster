@@ -9,7 +9,7 @@
 // Nothing here imports Cloudflare's runtime, so the tests can run it under Node.
 
 import { REPO } from "./github.ts";
-import { type Answer, API, BUILD_PERMISSIONS, type GitHubApp, HEADERS, installationToken, refusal, revoke, spentFor } from "./mint.ts";
+import { type Answer, API, type AppKey, BUILD_PERMISSIONS, HEADERS, installationToken, refusal, revoke, spentFor } from "./mint.ts";
 
 // The targets CI builds. The CLI names the same (`Os::target`), as test/contract.json pins.
 export const TARGETS = ["linux-x64", "macos-arm64", "windows-x64"] as const;
@@ -32,7 +32,7 @@ export type Built = { tarball: Uint8Array } | Answer;
 
 // The build of `commit` for `target`, from the artifacts of `repo`, `owner/name`. 404 when CI has
 // kept none (still running, or never built for that target).
-export async function fetchBuild(env: Required<GitHubApp>, repo: string, target: Target, commit: string, nowMs: number): Promise<Built> {
+export async function fetchBuild(env: AppKey, repo: string, target: Target, commit: string, nowMs: number): Promise<Built> {
   if (!REPO.test(repo)) return { status: 503, body: { missing: ["BUILD_REPO"] }, reason: "not_configured" };
   const minted = await installationToken(env, repo, BUILD_PERMISSIONS, nowMs);
   const token = (minted.body as { token?: unknown } | null)?.token;

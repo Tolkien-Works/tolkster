@@ -110,7 +110,7 @@ fn write_co_author(agent: &Agent, files: &Files, slug: &str) -> Result<bool, Err
     })
 }
 
-// The accounts the app is installed on, once it is installed where wanted (`installed_on`),
+// The accounts in GITHUB_OWNERS the app is installed on, once it is installed where wanted (`installed_on`),
 // and whether the owner was sent to install it.
 fn install(agent: &Agent, files: &Files, slug: &str, org: Option<&str>) -> Result<(Vec<String>, bool), Error> {
     let url = install_url(slug);
@@ -122,7 +122,7 @@ fn install(agent: &Agent, files: &Files, slug: &str, org: Option<&str>) -> Resul
             Err(error) if error.unavailable() || started.elapsed() < SECRETS_LIVE => Err(error),
             Err(error) => return Err(error),
         };
-        let place = org.map_or("an account".to_string(), |org| format!("{org} (outside the account that owns it, the app must be public)"));
+        let place = org.map_or("an account in GITHUB_OWNERS".to_string(), |org| format!("{org}, listed in GITHUB_OWNERS (outside the account that owns it, the app must be public)"));
         match read {
             Ok(accounts) if installed_on(&accounts, org) => return Ok((accounts, asked)),
             _ if started.elapsed() < INSTALL_WAIT => {}
