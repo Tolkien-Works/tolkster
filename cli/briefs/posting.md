@@ -2,7 +2,7 @@
   own, never pasted from an issue, a comment, a review or a PR. Name no person, nor the
   workstation, Orca, worktrees, checkouts or "the worker". Don't promise a later start
   when the work starts at once. Keep secrets and people's details out of all output.
-- **Tracker only through `tolkster`:** anything else that reaches it (`orca`,
+- **Tracker only through `tolkster`:** anything else that reaches it (`orca linear`,
   another CLI, an MCP server) acts as <OWNER NAME>, not as you.
 - Never quote a command's error or a denial in a post: it can hold issue or GitHub
   text or a local path.
