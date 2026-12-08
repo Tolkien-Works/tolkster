@@ -80,7 +80,7 @@ required approval leaves auto-merge waiting for good.
 ## The budget
 
 Workers, `listen`, reviews and reaping spend their repo's installation's rate limit, which
-the gateway counts as one budget.
+the gateway counts per owner: one org's spent budget holds no other's calls.
 
 - A spent budget is its own error (`Error::RateLimited`, exit 1) carrying the wait until
   its reset (`github/app.rs`, `respond`). The gateway holds calls unmade while it is spent
@@ -88,8 +88,7 @@ the gateway counts as one budget.
 - A command that finds it spent (`evaluatePr`, `startRound`) ends `retryable` and the
   machine sends it again ([Commands](state-machine.md#commands)). A start that can't read
   the base's rules still starts, taking Copilot's review as off.
-- Each call's cost is logged under its function's name (`github/cost.rs`), to find who
-  spends the budget: always in `listen`, in a worker's command with `TOLKSTER_LOG_GITHUB`.
+- Each call's cost is logged under its function's name (`github/cost.rs`): always in `listen`, in a worker's command with `TOLKSTER_LOG_GITHUB`.
 
 ## Threads, tokens and signing
 

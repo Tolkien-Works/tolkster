@@ -147,7 +147,7 @@ pub fn create_pr(agent: &Agent, app: &App, pr: &NewPr, now_secs: u64) -> Result<
 
 fn open_pr(agent: &Agent, token: &str, owner: &str, name: &str, pr: &NewPr) -> Result<Opened, Error> {
     let body = json!({ "title": pr.title, "head": pr.head, "base": pr.base, "body": pr.body });
-    let (status, response) = post(agent, &format!("{API}/repos/{owner}/{name}/pulls"), token, body)?;
+    let (status, response) = post(agent, owner, &format!("{API}/repos/{owner}/{name}/pulls"), token, body)?;
     if status == 422 && already_open(&response) {
         return existing_pr(agent, token, owner, name, pr.head);
     }
@@ -171,7 +171,7 @@ fn already_open(response: &Value) -> bool {
 fn existing_pr(agent: &Agent, token: &str, owner: &str, name: &str, head: &str) -> Result<Opened, Error> {
     let head = if head.contains(':') { head.to_string() } else { format!("{owner}:{head}") };
     let url = format!("{API}/repos/{owner}/{name}/pulls?state=open&head={}", url_part(&head));
-    let (status, response) = get(agent, &url, token)?;
+    let (status, response) = get(agent, owner, &url, token)?;
     if status != 200 {
         return Err(refused("the branch's open pull request", status, &response));
     }
@@ -224,9 +224,9 @@ const AUTO_MERGE: &str = "mutation($pr: ID!) { enablePullRequestAutoMerge(input:
 pub fn auto_merge(agent: &Agent, app: &App, pr: &PrRef, now_secs: u64) -> Result<AutoMerge, Error> {
     let _site = site("auto_merge");
     as_app_on(agent, app, pr.repo, Purpose::AutoMerge, now_secs, |token, owner, name| {
-        let read = || -> Result<PrRead, Error> { decode(graphql_read(agent, token, AUTO_MERGE_READ, json!({ "owner": owner, "name": name, "number": pr.pr }))?, "GitHub's answer to the auto-merge query") };
+        let read = || -> Result<PrRead, Error> { decode(graphql_read(agent, owner, token, AUTO_MERGE_READ, json!({ "owner": owner, "name": name, "number": pr.pr }))?, "GitHub's answer to the auto-merge query") };
         if let Some(id) = needs_auto_merge(&read()?, pr)? {
-            let data = match graphql(agent, token, AUTO_MERGE, json!({ "pr": id })) {
+            let data = match graphql(agent, owner, token, AUTO_MERGE, json!({ "pr": id })) {
                 Err(Error::Failed(_)) if clean(&read()?, pr)? => return Ok(AutoMerge { pr: pr.pr, auto_merge: false }),
                 data => data?,
             };
@@ -327,9 +327,9 @@ pub struct Described {
 pub fn describe(agent: &Agent, app: &App, pr: &PrRef, body: &str, now_secs: u64) -> Result<Described, Error> {
     let _site = site("describe");
     as_app_on(agent, app, pr.repo, Purpose::Describe, now_secs, |token, owner, name| {
-        let read: PrRead = decode(graphql(agent, token, PR_QUERY, json!({ "owner": owner, "name": name, "number": pr.pr }))?, "GitHub's answer to the PR query")?;
+        let read: PrRead = decode(graphql(agent, owner, token, PR_QUERY, json!({ "owner": owner, "name": name, "number": pr.pr }))?, "GitHub's answer to the PR query")?;
         an_open_pr(&read, pr)?;
-        let (status, response) = patch(agent, &format!("{API}/repos/{owner}/{name}/pulls/{}", pr.pr), token, json!({ "body": body }))?;
+        let (status, response) = patch(agent, owner, &format!("{API}/repos/{owner}/{name}/pulls/{}", pr.pr), token, json!({ "body": body }))?;
         if status != 200 {
             return Err(refused("the pull request's description", status, &response));
         }
@@ -410,25 +410,25 @@ const RESOLVE: &str = "mutation($thread: ID!) { resolveReviewThread(input: { thr
 
 // Runs `act` as the app, with a token for `purpose`, once the thread is known to be on
 // that PR, and with whether it is resolved.
-fn on_thread<T>(agent: &Agent, app: &App, thread: &ThreadRef, purpose: Purpose, now_secs: u64, act: impl FnOnce(&str, bool) -> Result<T, Error>) -> Result<T, Error> {
-    as_app_on(agent, app, thread.repo, purpose, now_secs, |token, _, _| {
-        let read: ThreadRead = decode(graphql(agent, token, THREAD_QUERY, json!({ "id": thread.thread }))?, "GitHub's answer to the thread query")?;
+fn on_thread<T>(agent: &Agent, app: &App, thread: &ThreadRef, purpose: Purpose, now_secs: u64, act: impl FnOnce(&str, &str, bool) -> Result<T, Error>) -> Result<T, Error> {
+    as_app_on(agent, app, thread.repo, purpose, now_secs, |token, owner, _| {
+        let read: ThreadRead = decode(graphql(agent, owner, token, THREAD_QUERY, json!({ "id": thread.thread }))?, "GitHub's answer to the thread query")?;
         let resolved = check_thread(read, thread)?;
-        act(token, resolved)
+        act(token, owner, resolved)
     })
 }
 
 pub fn reply(agent: &Agent, app: &App, thread: &ThreadRef, body: &str, now_secs: u64) -> Result<Replied, Error> {
     let _site = site("reply");
-    on_thread(agent, app, thread, Purpose::Reply, now_secs, |token, _| replied(graphql(agent, token, REPLY, json!({ "thread": thread.thread, "body": body }))?))
+    on_thread(agent, app, thread, Purpose::Reply, now_secs, |token, owner, _| replied(graphql(agent, owner, token, REPLY, json!({ "thread": thread.thread, "body": body }))?))
 }
 
 // Resolves a review thread as the app. A thread that is resolved already is left as it
 // is, so a retry does nothing twice.
 pub fn resolve(agent: &Agent, app: &App, thread: &ThreadRef, now_secs: u64) -> Result<Resolved, Error> {
     let _site = site("resolve");
-    on_thread(agent, app, thread, Purpose::Resolve, now_secs, |token, resolved| {
-        if !resolved && !now_resolved(graphql(agent, token, RESOLVE, json!({ "thread": thread.thread }))?)? {
+    on_thread(agent, app, thread, Purpose::Resolve, now_secs, |token, owner, resolved| {
+        if !resolved && !now_resolved(graphql(agent, owner, token, RESOLVE, json!({ "thread": thread.thread }))?)? {
             return Err(Error::Failed(format!("GitHub didn't resolve review thread {}", thread.thread)));
         }
         Ok(Resolved { thread: thread.thread.into(), resolved: true })

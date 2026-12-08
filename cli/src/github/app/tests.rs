@@ -117,3 +117,13 @@ fn a_resource_that_is_not_a_plain_word_never_reaches_a_log_line() {
     assert_eq!(limits(&[("x-ratelimit-resource", "core; evil")]).resource, None);
 }
 
+
+#[test]
+fn each_owners_installation_has_its_own_budget() {
+    let url = format!("{API}/repos/x/y/pulls");
+    assert_eq!(budget("Acme-Budgets", &url), "acme-budgets/core");
+    assert_eq!(budget("acme-budgets", &format!("{API}/graphql")), "acme-budgets/graphql");
+    gateway::spent(Api::GitHub, &[&budget("acme-budgets", &url)], Duration::from_secs(60));
+    assert!(gateway::admit(Api::GitHub, &[&budget("ACME-BUDGETS", &url)], false).is_err());
+    assert!(gateway::admit(Api::GitHub, &[&budget("other-budgets", &url)], false).is_ok());
+}
