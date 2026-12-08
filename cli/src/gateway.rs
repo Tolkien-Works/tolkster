@@ -1,7 +1,7 @@
 // The gateway to the APIs whose budget Tolkster spends, GitHub's and Linear's, and the one
 // policy for a call that fails (docs/budget.md). Each budget is kept as its API's responses
-// last said (GitHub's per installation, named by its owner), and each call runs in a lane: an urgent one waits only on a spent budget, a
-// normal read on a low one too. What a failure comes to and how long it waits are decided
+// last said (GitHub's per installation, named by its owner), and each call runs in a lane:
+// an urgent one waits only on a spent budget, a normal read on a low one too. What a failure comes to and how long it waits are decided
 // here: nothing else sleeps for a budget or repeats a call through it. A call outside it
 // that couldn't be answered (the Worker's, the manifest's code exchange) is repeated by
 // `http::retried` alone. Orca has no budget, and its one resend is `Orca::send`'s, as Orca's
