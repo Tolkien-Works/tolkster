@@ -17,7 +17,7 @@
     "BUILD_REPO": "Tolkien-Works/tolkster",
     // The GitHub accounts whose repos the Worker mints tokens for and takes webhooks from,
     // comma-separated (src/worker/mint.ts, `serves`).
-    "GITHUB_OWNERS": "Tolkien-Works"
+    "GITHUB_OWNERS": "Tolkien-Works,Soda-Digital"
   },
   // The owner's realtime relay (src/worker/relay.ts).
   "durable_objects": {
