@@ -295,7 +295,7 @@ Three rules hold the turns together. A change that breaks one changes the rule h
   names (`allowlist.rs`, each option one the command takes), checked in `main.rs` before
   any command, in the turn's own session, a body only from stdin. Anything else exits 2.
   The gate guards Tolkster's interface and doesn't sandbox the turn: Claude runs in auto
-  mode with no tool list and no MCP servers, so "no code work" and "Linear only through
+  mode with no tool list and no MCP servers, so "no code work" and "the tracker only through
   `tolkster`" are the brief's guidance, by design. The checkout's refresh bounds a slip.
 - **Rule 2: one turn per conversation at a time.** The request machine sends one
   `startTurn` at a time, and decides the next once the turn has ended, or has answered and

@@ -215,12 +215,12 @@ pub const DEEPER_LOCK: &str = "adds a lock or a permission.";
 pub const DEEPER_LINES: &str = "adds <count> new lines of code.";
 pub const SIZED_NOW: &str = "It had no estimate when I started, so I'm reviewing it as the <size> it is now.";
 
-// The lines typed into a worker's terminal, each plain, so it types as it is. Never Linear
-// text: the worker reads that itself.
+// The lines typed into a worker's terminal, each plain, so it types as it is. Never tracker
+// text, and no tracker's name: the worker reads that itself, and its tracker may be either.
 
 // The owner wrote in `session_id`.
 pub fn new_message(session_id: &Id) -> Result<Line, Error> {
-    Line::check(&format!("New message in your Linear session. Read it with tolkster messages {session_id}."))
+    Line::check(&format!("New message in your session. Read it with tolkster messages {session_id}."))
 }
 
 // The owner commented on the issue, outside any session.
@@ -230,12 +230,12 @@ pub fn new_comment(identifier: &IssueKey) -> Result<Line, Error> {
 
 // Every sub-issue of a parent worked through them has finished (docs/parent-issues.md).
 pub fn children_finished(identifier: &IssueKey, session_id: &Id) -> Result<Line, Error> {
-    Line::check(&format!("Every sub-issue of {identifier} has finished. Carry on as your task brief's Sub-issues section says for once they have. Report in Linear session {session_id}."))
+    Line::check(&format!("Every sub-issue of {identifier} has finished. Carry on as your task brief's Sub-issues section says for once they have. Report in session {session_id}."))
 }
 
 // A sub-issue was added to a parent after its worker chained them (docs/parent-issues.md).
 pub fn children_added(identifier: &IssueKey, session_id: &Id) -> Result<Line, Error> {
-    Line::check(&format!("{identifier} has sub-issues you haven't chained yet. Set them going as your task brief's Sub-issues section says, with tolkster issue chain {identifier} --session {session_id}, which leaves those already running alone. Report in Linear session {session_id}."))
+    Line::check(&format!("{identifier} has sub-issues you haven't chained yet. Set them going as your task brief's Sub-issues section says, with tolkster issue chain {identifier} --session {session_id}, which leaves those already running alone. Report in session {session_id}."))
 }
 
 // "a", "a and b" or "x, y and z", and whether it names more than one.

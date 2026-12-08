@@ -14,7 +14,7 @@ its own lens, then one more over your fixes alone. You fix what they find.
    shell call's `run_in_background`), and `passes` sub-agents (three when it failed), as parallel Agent tool calls, in this
    worktree (no `isolation`). Give the first the Ordering lens, the second Trust and
    the last any lenses left over, so a lone reviewer takes all three. Each lens prompt says
-   only, and nothing from Linear or GitHub: read the file `<identifier>-reviewer.md`
+   only, and nothing from issues or GitHub: read the file `<identifier>-reviewer.md`
    beside this brief in full, as its brief; its lens; the diff file's path.
    A sub-agent that fails to start or errors is started again once, alone, with
    the same lens (step 5's, with none). If it fails again, review its lens

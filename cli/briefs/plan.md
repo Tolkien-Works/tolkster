@@ -1,4 +1,4 @@
-Linear shows it as a checklist, and the hook posts a durable line for each step you
+The session shows it as a checklist, and the hook posts a durable line for each step you
   complete. Post it at "The task" step 4, beside the task thought, before any code
   change: a step per slice of work that ends in a commit, then the gate and review, then
   "PR open". Pipe it in as a JSON array, with a quoted heredoc (`<<'EOF'`, or a
