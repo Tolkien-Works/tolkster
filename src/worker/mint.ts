@@ -3,7 +3,8 @@
 // permissions its purpose needs (`PURPOSES`), and handed out only once the mint's response
 // says it covers that repo's owner: a token is minted by repo name alone, so `owner/name`
 // with another owner would otherwise get a token for the installed `name`. One app serves
-// every account it is installed on: a repo's installation is looked up by the app's JWT.
+// each account in GITHUB_OWNERS it is installed on, its installation looked up by the app's
+// JWT: a public app's other installations, anyone's to make, get nothing.
 //
 // The key, the JWT and the tokens never reach a log line or an error. What a refusal says is
 // this file's own text, never GitHub's.
@@ -15,10 +16,18 @@ import { REPO } from "./github.ts";
 export interface GitHubApp {
   GITHUB_APP_KEY?: string;
   GITHUB_APP_ID?: string;
+  // The GitHub accounts, users or orgs, whose repos the Worker mints for and hears from, by
+  // login, separated by commas: a var in wrangler.jsonc, as it is no secret.
+  GITHUB_OWNERS?: string;
 }
 
 export const APP_SECRETS = ["GITHUB_APP_KEY", "GITHUB_APP_ID"] as const;
-type AppKey = Required<GitHubApp>;
+type AppKey = Required<Pick<GitHubApp, (typeof APP_SECRETS)[number]>> & GitHubApp;
+
+// Whether `owner` is one of GITHUB_OWNERS, ignoring case, as GitHub does. Unset, none is.
+export function serves(env: GitHubApp, owner: string): boolean {
+  return (env.GITHUB_OWNERS ?? "").split(",").some((login) => login.trim() !== "" && login.trim().toLowerCase() === owner.toLowerCase());
+}
 
 // What a token is for, and the permissions it asks for: only those its calls need. The CLI's
 // `Purpose` names the same, as test/contract.json pins.
@@ -78,6 +87,7 @@ export async function installationToken(env: AppKey, repo: string, purpose: Purp
   const [owner, name] = repo.split("/");
   // A name of `.` or `..` would move the lookup's path.
   if (!REPO.test(repo) || name === "." || name === "..") return { status: 400, body: { refused: "not a GitHub repo, owner/name" }, reason: "repo" };
+  if (!serves(env, owner)) return { status: 422, body: { refused: `${owner} isn't in GITHUB_OWNERS: add it in wrangler.jsonc, then deploy the Worker` }, reason: "owner" };
   const permissions = typeof purpose === "string" ? PURPOSES[purpose] : purpose;
   const key = owner.toLowerCase();
   const cached = installationOf.get(key);

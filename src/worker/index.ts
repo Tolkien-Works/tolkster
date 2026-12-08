@@ -10,7 +10,7 @@ import { linear, type LinearEnv } from "./linear/ingress.ts";
 import { appToken, HANDED_LEFT_MS } from "./linear/token.ts";
 import { installed, shortcut, type ShortcutEnv } from "./shortcut/ingress.ts";
 import { stateMap } from "./shortcut/events.ts";
-import { type Answer, APP_SECRETS, appRecord, type GitHubApp, forHosts, installationToken, isPurpose } from "./mint.ts";
+import { type Answer, APP_SECRETS, appRecord, type GitHubApp, forHosts, installationToken, isPurpose, serves } from "./mint.ts";
 
 export { Relay } from "./relay.ts";
 
@@ -99,6 +99,12 @@ async function github(request: Request, env: Env, trail: Fields): Promise<Respon
   }
   if (payload === null || typeof payload !== "object") return refuse(trail, 400, "malformed", "Malformed body");
   const githubEvent = request.headers.get(GITHUB_EVENT_HEADER) ?? "";
+  // A public app's installation by anyone else delivers here too, signed all the same.
+  const fullName = payload.repository?.full_name;
+  if (typeof fullName !== "string" || !serves(env, fullName.split("/")[0])) {
+    trail.reason = "other_owner";
+    return new Response(null, { status: 200 });
+  }
   // IDs only, so a missed change can be checked against whether the webhook came.
   Object.assign(trail, describeGitHub(githubEvent, payload));
   const events: Ingress[] = fromGitHub(githubEvent, payload, delivery);

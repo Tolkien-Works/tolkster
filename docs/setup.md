@@ -92,7 +92,8 @@ from its bot and `<AGENT>`, and opens its install page. Install it on the agent'
 with the agent's avatar as its logo. The key never reaches disk or the terminal. Run again,
 it finds the app and does only what is missing. The app is installed per org, with the one
 set of secrets: for another org's repos, make it public in its settings, as only a public
-app installs outside the org that owns it, then run it with `--org <OTHER ORG>`.
+app installs outside the org that owns it, add the org to `GITHUB_OWNERS` in `wrangler.jsonc`,
+the accounts the Worker serves, and deploy, then run it with `--org <OTHER ORG>`.
 **Copilot reviews**: [Copilot's review](github-app.md#copilots-review).
 
 ## 5. Making it yours

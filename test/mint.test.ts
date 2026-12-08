@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { appRecord, covers, forgetInstallations, forHosts, installationToken, jwt, PURPOSES, sign } from "../src/worker/mint.ts";
+import { appRecord, covers, forgetInstallations, forHosts, installationToken, jwt, PURPOSES, serves, sign } from "../src/worker/mint.ts";
 import contract from "./contract.json" with { type: "json" };
 
 // A throwaway key, generated for these tests and never used anywhere else.
 const PKCS1 = readFileSync(new URL("./throwaway-rsa.pem", import.meta.url), "utf8");
 const PKCS8 = readFileSync(new URL("./throwaway-rsa-pkcs8.pem", import.meta.url), "utf8");
-const env = { GITHUB_APP_KEY: PKCS1, GITHUB_APP_ID: "1234567" };
+const env = { GITHUB_APP_KEY: PKCS1, GITHUB_APP_ID: "1234567", GITHUB_OWNERS: "Tolkien-Works, acme,a,other" };
 
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 const part = (text: string) => JSON.parse(Buffer.from(text, "base64url").toString("utf8"));
@@ -80,6 +80,17 @@ test("one set of secrets mints for each owner through its own installation, look
     const urls = calls.map(([url]) => url.replace("https://api.github.com", ""));
     assert.deepEqual(urls, ["/repos/Tolkien-Works/tolkster/installation", "/app/installations/1/access_tokens", "/repos/acme/site/installation", "/app/installations/2/access_tokens", "/app/installations/1/access_tokens"]);
   });
+});
+
+test("only an owner in GITHUB_OWNERS is minted for, whoever else installed the app", async () => {
+  await github(() => minted("evil", "x"), async (calls) => {
+    assert.deepEqual(await installationToken(env, "evil/x", "push", 0), { status: 422, body: { refused: "evil isn't in GITHUB_OWNERS: add it in wrangler.jsonc, then deploy the Worker" }, reason: "owner" });
+    assert.equal((await installationToken({ ...env, GITHUB_OWNERS: undefined }, "acme/x", "read", 0)).status, 422);
+    assert.equal(calls.length, 0);
+  });
+  assert.ok(serves(env, "TOLKIEN-WORKS") && serves(env, "acme") && serves(env, "a"));
+  for (const owner of ["Tolkien", "acm", "", " "]) assert.ok(!serves(env, owner), owner);
+  assert.ok(!serves({ GITHUB_OWNERS: "" }, ""));
 });
 
 test("an owner without the app is refused in the Worker's words, and a refused cached installation is looked up again once", async () => {

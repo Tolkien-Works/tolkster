@@ -97,8 +97,9 @@ the gateway counts as one budget.
   repo. Resolving again is safe; a reply is never retried by the command.
 - The app's key and ID are Worker secrets, one set for every org: the Worker mints every
   host's tokens ([`/token`](hosts.md)) through the installation its JWT finds for the repo.
-  A repo whose org lacks the app is refused saying so, as `doctor`'s `github-app` check is. A token lives in memory only, never on disk, in the environment
-  or output, and never given to `git`. Nothing prints the key, the JWT or a token.
+  A repo whose org lacks the app, or isn't in `GITHUB_OWNERS`, is refused saying so, as
+  `doctor`'s `github-app` check is. A token lives in memory only, never on disk, in the
+  environment or output, and never given to `git`. Nothing prints the key, the JWT or a token.
 - A repo's owner must be the one the mint's response names, ignoring case: a token is
   minted by repo name alone, so another owner's repo of the same name would otherwise get
   the installed one's.
@@ -131,7 +132,7 @@ The app's webhook tells the Worker of each PR event in a repo it is installed on
 
 - **Endpoint.** `POST <WORKER_URL>/webhooks/github`. The Worker verifies
   `X-Hub-Signature-256` against `GITHUB_WEBHOOK_SECRET` and refuses everything while it is
-  unset. It maps a delivery to IDs-only events through the intake, and keeps a push to a
+  unset, and drops a delivery from a repo whose owner isn't in `GITHUB_OWNERS`. It maps a delivery to IDs-only events through the intake, and keeps a push to a
   default branch as the repo's base tip ([The base tip](realtime.md#the-base-tip)).
 - **Events.** `GITHUB_EVENTS` in `src/worker/github.ts` is the list, pinned by a test;
   `doctor` fails each the app isn't subscribed to. `status` names no PR, so the
@@ -149,6 +150,8 @@ The app's webhook tells the Worker of each PR event in a repo it is installed on
   bulk`, its stdin the only place they go, and exchanges only a return to its own
   `127.0.0.1` address with its run's state (`commands/github.rs`).
 - A push token reaches git alone, for https on github.com only (`credential::answer`).
+- A token is minted, and a delivery taken, only for a repo whose owner is in `GITHUB_OWNERS`
+  (`serves`): anyone may install a public app.
 - A token is never handed out for a repo whose owner the mint's response doesn't name
   (`installationToken`, which revokes it); held tokens are keyed by owner too.
 - A fork's PR is never one of a worker's branch's PRs: `branch_prs` keeps only

@@ -6,7 +6,7 @@ import { enrol, enrolled, ENROL_MS, redeem } from "../src/worker/hosts.ts";
 import contract from "./contract.json" with { type: "json" };
 import { MemoryStorage } from "./storage.ts";
 
-const env = { GITHUB_APP_KEY: readFileSync(new URL("./throwaway-rsa.pem", import.meta.url), "utf8"), GITHUB_APP_ID: "1234567" };
+const env = { GITHUB_APP_KEY: readFileSync(new URL("./throwaway-rsa.pem", import.meta.url), "utf8"), GITHUB_APP_ID: "1234567", GITHUB_OWNERS: "Tolkien-Works" };
 const COMMIT = "a".repeat(40);
 const NAME = `tolkster-linux-x64-${COMMIT}.tar.gz`;
 const TARBALL = Uint8Array.from([0x1f, 0x8b, 8, 0, ...Array.from({ length: 200 }, (_, i) => i % 7)]);
