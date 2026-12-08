@@ -149,6 +149,23 @@ fn started(worktree: &Worktree, origin: Option<String>, made: bool, launched: bo
     Finished::ok(json!({ "worktree": at, "madeWorktree": made, "launched": launched }))
 }
 
+// What a start carries (`Order::StartWorker`).
+#[derive(Clone, Copy)]
+pub struct Begin {
+    pub orchestrate: bool,
+    pub waited: bool,
+}
+
+// A start that follows a waiting notice, a response that ended the round, says it began in a
+// thought that stays, by an activity ID made from the command's, so it is the session's
+// newest line and a command run again never posts it twice. A failure leaves it unsaid, as
+// `pick_up`'s wording is, and never fails the start.
+fn began(ports: &Ports, command: &Command, session_id: &str, wording: &str) {
+    if let Err(error) = ports.tracker.post_once(&format!("command {} began", command.id), ActivityInput::text(session_id, ActivityType::Thought, wording, false)) {
+        trace::event(Work::NotDone { what: Undone::PickupWording, error });
+    }
+}
+
 // Picks the session up: the action that takes it, by an activity ID made from the command's,
 // so a command run again never posts it twice, and its wording as an ephemeral thought,
 // which a failure leaves unsaid. A start posts its wording alone, as the worker's opening
@@ -196,7 +213,7 @@ fn said_if_failed(ports: &Ports, command: &Command, session_id: &str, what: &str
 // made by hand, is answered with as it is. A failed start's
 // result says whether a worktree may be there, which keeps the machine from counting one
 // gone that isn't.
-pub fn start(config: &Config, ports: &mut Ports, command: &Command, session_id: &Id, orchestrate: bool, named: Option<&WorktreeId>, host: Option<&str>) -> Result<Finished, Error> {
+pub fn start(config: &Config, ports: &mut Ports, command: &Command, session_id: &Id, begin: Begin, named: Option<&WorktreeId>, host: Option<&str>) -> Result<Finished, Error> {
     let session = session_on_issue(ports, command, session_id, false)?;
     let issue = issue_of(&session)?;
     // Listed once, with the origins: the worktree already linked, the repo's primary checkout and
@@ -217,12 +234,13 @@ pub fn start(config: &Config, ports: &mut Ports, command: &Command, session_id: 
     }
     // A worktree that was there stays there whatever failed.
     let there = existing.is_some();
-    let done = start_in(&mut Call { config, ports, command, session_id, issue }, orchestrate, named, host, existing, &worktrees);
+    let done = start_in(&mut Call { config, ports, command, session_id, issue }, begin, named, host, existing, &worktrees);
     said_if_failed(ports, command, session_id, voice::COULDNT_START, json!({ "madeWorktree": there }), done)
 }
 
-fn start_in(call: &mut Call, orchestrate: bool, named: Option<&WorktreeId>, granted_on: Option<&str>, existing: Option<Worktree>, worktrees: &[Worktree]) -> Result<Finished, Error> {
+fn start_in(call: &mut Call, begin: Begin, named: Option<&WorktreeId>, granted_on: Option<&str>, existing: Option<Worktree>, worktrees: &[Worktree]) -> Result<Finished, Error> {
     let Call { config, command, session_id, issue, .. } = *call;
+    let Begin { orchestrate, waited } = begin;
     let identifier = issue.identifier.as_str();
     // Orca's repos are listed only once a worktree there may be relaunched, so a start run
     // again beside its working agent is answered without them.
@@ -265,7 +283,11 @@ fn start_in(call: &mut Call, orchestrate: bool, named: Option<&WorktreeId>, gran
         call.ports.tracker.start_issue(issue)?;
     }
     let wording = format!("{}[{identifier}]({})…", voice::STARTING_IN, issue.url);
-    pick_up(call.ports, command, session_id, None, &wording)?;
+    if waited {
+        began(call.ports, command, session_id, &wording);
+    } else {
+        pick_up(call.ports, command, session_id, None, &wording)?;
+    }
     let made = matches!(at, Where::New(_));
     let host = match &at {
         Where::Existing(worktree_id) => worktree_id.host().map(String::from),

@@ -152,7 +152,7 @@ fn waits(config: &Config, pacing: &Pacing, on: &[String]) -> Option<Waits> {
 fn carried(config: &Config, ports: &mut Ports, command: &Command, order: &Order, beat: &dyn Fn()) -> Result<Finished, Error> {
     match order {
         Order::ReadIssue { session_id } => read::read_issue(config, ports, command, session_id.as_ref()),
-        Order::StartWorker { session_id, orchestrate, worktree_id, host } => executor::start(config, ports, command, session_id, *orchestrate, worktree_id.as_ref(), host.as_deref()),
+        Order::StartWorker { session_id, orchestrate, waited, worktree_id, host } => executor::start(config, ports, command, session_id, executor::Begin { orchestrate: *orchestrate, waited: *waited }, worktree_id.as_ref(), host.as_deref()),
         Order::ResumeWorker { session_id, why } => executor::resume(config, ports, command, session_id, *why),
         Order::StartTurn { session_id, thread: false, request, after } => executor::turn(config, ports, command, session_id, request.as_ref(), after.as_ref()),
         Order::StartTurn { session_id, thread: true, request, after } => thread_turn(config, ports, command, session_id, request.as_ref(), after.as_ref(), beat),

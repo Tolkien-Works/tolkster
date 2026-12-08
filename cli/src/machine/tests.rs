@@ -70,8 +70,8 @@ fn the_contract_fixture_has_every_kind_of_command_and_each_reads() {
     // The wait a queued request's command carries, which the Worker's `queued` sends.
     let queued = by_id("c-13").queued.as_ref().unwrap();
     assert_eq!((queued.waiting, queued.blockers.len()), (Waiting::Blockers, 2));
-    assert_eq!(by_id("c-2").order, Ok(Order::StartWorker { session_id: "s-1".into(), orchestrate: true, worktree_id: None, host: None }));
-    assert_eq!(by_id("c-20").order, Ok(Order::StartWorker { session_id: "s-1".into(), orchestrate: false, worktree_id: None, host: Some("mac".into()) }));
+    assert_eq!(by_id("c-2").order, Ok(Order::StartWorker { session_id: "s-1".into(), orchestrate: true, waited: true, worktree_id: None, host: None }));
+    assert_eq!(by_id("c-20").order, Ok(Order::StartWorker { session_id: "s-1".into(), orchestrate: false, waited: false, worktree_id: None, host: Some("mac".into()) }));
     assert_eq!(by_id("c-3").order, Ok(Order::DeliverMessage { worktree_id: worktree.clone(), session_id: Some("s-1".into()), comment: false }));
     assert_eq!(by_id("c-16").order, Ok(Order::DeliverMessage { worktree_id: worktree.clone(), session_id: None, comment: true }));
     assert_eq!(by_id("c-15").order, Ok(Order::ReadComment { comment_id: "cm-1".into() }));

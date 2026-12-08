@@ -54,7 +54,7 @@ fn order(id: &str, order: Order) -> Command {
 }
 
 fn start() -> Command {
-    order("c-start", Order::StartWorker { session_id: "s1".into(), orchestrate: false, worktree_id: None, host: None })
+    order("c-start", Order::StartWorker { session_id: "s1".into(), orchestrate: false, waited: false, worktree_id: None, host: None })
 }
 
 // None: a stop as the machine sends it before the start's result has named the worktree.

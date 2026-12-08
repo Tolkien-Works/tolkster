@@ -407,6 +407,20 @@ test("a delegation while a conversation turn runs is decided as work once the tu
   assert.notEqual(note.store.sessions[S].facts.request?.at, T1);
 });
 
+// A request told it waits (busy or blocked) got a response, which ended its round, so its start
+// is marked to say it began; one never told, or told for an earlier request, is not.
+test("a start is marked waited only when a waiting notice was said for its request", () => {
+  const queued = (notices: string[]) => given({ req: "queued", sess: { waiting: "slot", asked: "slotAsked:x:1" }, facts: { notices } });
+  const started = (notices: string[]) => {
+    const o = apply(queued(notices), ev("slotGranted", { session: S, answers: "slotAsked:x:1" }));
+    return o.store.queue.find((c) => c.kind === "startWorker")?.params.waited;
+  };
+  assert.equal(started([`busy:${S}:${T0}`]), true);
+  assert.equal(started([`blocked:${S}:${T0}:${B}`]), true);
+  assert.equal(started([]), false);
+  assert.equal(started([`busy:${S}:${T1}`, `blocked:${S}:${T1}:${B}`]), false);
+});
+
 test("a sub-issue added to a parent mid-orchestration resumes its worker once, to chain it", () => {
   const asked = apply(parent(), added(B2, T2));
   assert.equal(asked.req, "requested");

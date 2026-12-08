@@ -97,6 +97,23 @@ fn a_start_run_again_finds_its_worker() {
     assert_eq!((world.borrow().launched.len(), linear.posted("action").len()), (1, 0));
 }
 
+// A start that follows a waiting notice (a response, which ended the round) says it began in a
+// thought that stays, once: a start run again, with its worker found, posts nothing more.
+#[test]
+fn a_start_that_waited_says_it_began_in_a_thought_that_stays() {
+    let config = fake::config(&briefs("start-waited"));
+    let (linear, records, world) = fakes();
+    let waited = order("c-start-w", Order::StartWorker { session_id: "s1".into(), orchestrate: false, waited: true, worktree_id: None, host: None });
+    carried(&config, &linear, &records, &mut fake::Orca::on(&world), &waited).unwrap();
+    carried(&config, &linear, &records, &mut fake::Orca::on(&world), &waited).unwrap();
+    let starting = |linear: &fake::Linear| linear.posted("thought").into_iter().filter(|p| p.body.starts_with(voice::STARTING_IN)).map(|p| p.ephemeral).collect::<Vec<_>>();
+    assert_eq!(starting(&linear), [false]);
+    // One that never waited keeps its ephemeral wording.
+    let (linear, records, world) = fakes();
+    carried(&config, &linear, &records, &mut fake::Orca::on(&world), &start()).unwrap();
+    assert_eq!(starting(&linear), [true]);
+}
+
 // A card follows its issue: a start leaves it to Orca, which puts it in progress, and a review
 // round's worker, typed to or brought back, has it moved there again. A board that fails
 // never fails the round.
@@ -136,7 +153,7 @@ fn a_start_that_never_began_is_launched_again_on_its_brief() {
     let (linear, records, world) = fakes();
     carried(&config, &linear, &records, &mut fake::Orca::on(&world), &start()).unwrap();
     fake::Orca::on(&world).close_all(&WorktreeId::from(WORKTREE)).unwrap();
-    let next = order("c-start-2", Order::StartWorker { session_id: "s1".into(), orchestrate: false, worktree_id: Some(WORKTREE.into()), host: None });
+    let next = order("c-start-2", Order::StartWorker { session_id: "s1".into(), orchestrate: false, waited: false, worktree_id: Some(WORKTREE.into()), host: None });
     let again = carried(&config, &linear, &records, &mut fake::Orca::on(&world), &next).unwrap();
     assert_eq!((again.outcome, &again.detail["madeWorktree"], &again.detail["launched"], &again.detail["worktree"]["id"]), (Outcome::Ok, &json!(false), &json!(true), &json!(WORKTREE)));
     {
@@ -146,10 +163,10 @@ fn a_start_that_never_began_is_launched_again_on_its_brief() {
     }
     assert_eq!(records.workers.borrow()[WORKTREE].session_id.as_str(), "s1");
     fake::Orca::on(&world).close_all(&WorktreeId::from(WORKTREE)).unwrap();
-    let unnamed = carried(&config, &linear, &records, &mut fake::Orca::on(&world), &order("c-start-unnamed", Order::StartWorker { session_id: "s1".into(), orchestrate: false, worktree_id: None, host: None })).unwrap();
+    let unnamed = carried(&config, &linear, &records, &mut fake::Orca::on(&world), &order("c-start-unnamed", Order::StartWorker { session_id: "s1".into(), orchestrate: false, waited: false, worktree_id: None, host: None })).unwrap();
     assert_eq!((&unnamed.detail["launched"], world.borrow().launched.len()), (&json!(false), 2));
     records.workers.borrow_mut().clear();
-    let by_hand = carried(&config, &linear, &records, &mut fake::Orca::on(&world), &order("c-start-3", Order::StartWorker { session_id: "s1".into(), orchestrate: false, worktree_id: Some(WORKTREE.into()), host: None })).unwrap();
+    let by_hand = carried(&config, &linear, &records, &mut fake::Orca::on(&world), &order("c-start-3", Order::StartWorker { session_id: "s1".into(), orchestrate: false, waited: false, worktree_id: Some(WORKTREE.into()), host: None })).unwrap();
     assert_eq!((&by_hand.detail["madeWorktree"], &by_hand.detail["launched"], world.borrow().launched.len()), (&json!(false), &json!(false), 2));
 }
 
@@ -168,7 +185,7 @@ fn a_setup_not_yet_an_agent_is_closed_by_a_relaunch_and_by_a_stop() {
     };
     let in_worktree = |world: &Rc<RefCell<World>>| world.borrow().terminals.iter().filter(|t| t.worktree_id.as_deref() == Some(WORKTREE)).count();
     setting_up(&world);
-    let next = order("c-start-2", Order::StartWorker { session_id: "s1".into(), orchestrate: false, worktree_id: Some(WORKTREE.into()), host: None });
+    let next = order("c-start-2", Order::StartWorker { session_id: "s1".into(), orchestrate: false, waited: false, worktree_id: Some(WORKTREE.into()), host: None });
     assert_eq!(carried(&config, &linear, &records, &mut fake::Orca::on(&world), &next).unwrap().detail["launched"], json!(true));
     assert_eq!((world.borrow().closed.clone(), world.borrow().launched.len(), in_worktree(&world)), (vec!["term_1".to_string()], 2, 1));
     setting_up(&world);
@@ -518,7 +535,7 @@ fn a_parents_resume_with_no_worktree_starts_a_new_orchestrator() {
     for (why, then) in [(Resume::ChildrenEnd, "children-end"), (Resume::ChildrenAdded, "children-added"), (Resume::Message, "message")] {
         let (linear, records, world) = fakes();
         linear.sessions.borrow_mut().insert("s1".into(), parent());
-        let orchestrate = order("c-start", Order::StartWorker { session_id: "s1".into(), orchestrate: true, worktree_id: None, host: None });
+        let orchestrate = order("c-start", Order::StartWorker { session_id: "s1".into(), orchestrate: true, waited: false, worktree_id: None, host: None });
         carried(&config, &linear, &records, &mut fake::Orca::on(&world), &orchestrate).unwrap();
         lose(&world);
         let resume = order("c-resume", Order::ResumeWorker { session_id: "s1".into(), why });

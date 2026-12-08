@@ -118,7 +118,7 @@ function args(c: Command, s: Store): Record<string, unknown> {
     case "startContext":
       return {};
     case "startWorker":
-      return { sessionId: p.session, orchestrate: p.orchestrate === true, ...(typeof p.worktree === "string" ? { worktreeId: p.worktree } : {}), ...(typeof p.host === "string" ? { host: p.host } : {}) };
+      return { sessionId: p.session, orchestrate: p.orchestrate === true, waited: p.waited === true, ...(typeof p.worktree === "string" ? { worktreeId: p.worktree } : {}), ...(typeof p.host === "string" ? { host: p.host } : {}) };
     case "resumeWorker":
       return { sessionId: p.session, childrenEnd: p.childrenEnd === true, childrenAdded: p.childrenAdded === true };
     case "deliverMessage":

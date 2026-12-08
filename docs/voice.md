@@ -6,14 +6,15 @@ How Tolkster sounds is in [`src/shared/voice.md`](../src/shared/voice.md); this 
 
 [`src/shared/voice.json`](../src/shared/voice.json) holds the phrases for each **state**,
 something Tolkster may be doing for a while, such as `reading-issue` or `rebasing`.
-The Worker imports it and the CLI compiles it in, so both speak from the same lists, and
+The Worker imports it and the CLI compiles it in, and
 tests on each side check it. Nothing reads a phrase back, so phrases change freely; a state's name is in the briefs, so rename one only in step with `cli/briefs/`.
 
 ## Who posts what
 
 - **Acknowledgements and pickups** (the Worker's and `listen`'s) are ephemeral thoughts, so
   what `listen` posts next replaces them. A new worker's pickup links its issue by
-  identifier, never the worktree.
+  identifier, never the worktree. After a `busy` or `blocked` response, a start
+  is a durable thought: an ephemeral one reopens nothing.
 - **Workers** post no progress but the state that opens a round, naming its
   session for the hook. Their trail is the briefs' posts and the hook's durable line
   per plan step completed, else per phase, its commits and checks behind ▸. Its
@@ -30,11 +31,11 @@ tests on each side check it. Nothing reads a phrase back, so phrases change free
   permission prompt can't post, so the machine asks for it (the `heldAtPrompt` notice,
   [Events and the watcher](dispatcher.md#events-and-the-watcher)).
 - **Settled messages** (answers, notices, errors) are fixed text in `cli/src/voice.rs`,
-  `review.rs` or `review_pass.rs`: specific, never rotating, and promising a later start
-  only when there really is a wait. One that asks for a reply is an elicitation, so the session awaits the owner.
+  `review.rs` or `review_pass.rs`: specific, never rotating, promising a later start
+  only for a wait. One that asks for a reply is an elicitation, so the session awaits the owner.
 - **Select options** on an elicitation are `voice.rs`'s fixed choices, which a worker
   names with `--option` and never writes. A pick arrives as the owner's prompt, its label
-  or its value, each reading as the same reply.
+  or value alike.
 
 ## Tracing
 

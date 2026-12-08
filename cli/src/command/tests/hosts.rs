@@ -21,7 +21,7 @@ fn full_here(world: &Rc<RefCell<World>>, records: &fake::Records) -> Config {
 }
 
 fn start_on(host: &str) -> Command {
-    order("c-start", Order::StartWorker { session_id: "s1".into(), orchestrate: false, worktree_id: None, host: Some(host.into()) })
+    order("c-start", Order::StartWorker { session_id: "s1".into(), orchestrate: false, waited: false, worktree_id: None, host: Some(host.into()) })
 }
 
 // A new worker goes where the Durable Object granted its slot: a host, with the repo ready there
@@ -96,7 +96,7 @@ fn a_start_that_never_began_on_a_host_is_launched_again_there() {
     world.borrow_mut().ready_on = vec!["mac".into()];
     carried(&config, &linear, &records, &mut fake::Orca::on(&world), &start_on("mac")).unwrap();
     fake::Orca::on(&world).close_all(&WorktreeId::from(ON_MAC)).unwrap();
-    let named = order("c-start-2", Order::StartWorker { session_id: "s1".into(), orchestrate: false, worktree_id: Some(ON_MAC.into()), host: None });
+    let named = order("c-start-2", Order::StartWorker { session_id: "s1".into(), orchestrate: false, waited: false, worktree_id: Some(ON_MAC.into()), host: None });
     // Its origin not read is no answer either way: it is tried again.
     let origin = world.borrow_mut().worktrees.iter_mut().find(|w| w.id == ON_MAC).unwrap().origin.take();
     let unread = carried(&config, &linear, &records, &mut fake::Orca::on(&world), &named);
@@ -122,7 +122,7 @@ fn a_worktree_on_a_host_not_heard_is_never_taken_as_gone() {
         }
         records.workers.borrow_mut().insert(ON_MAC.into(), record("TW-1", ON_MAC));
         let later = |command: &Command| Finished::of(&carried(&config, &linear, &records, &mut fake::Orca::on(&world), command).unwrap_err()).outcome;
-        let named = order("c-start", Order::StartWorker { session_id: "s1".into(), orchestrate: false, worktree_id: Some(ON_MAC.into()), host: None });
+        let named = order("c-start", Order::StartWorker { session_id: "s1".into(), orchestrate: false, waited: false, worktree_id: Some(ON_MAC.into()), host: None });
         assert_eq!(later(&start()), Outcome::Retryable, "paired: {paired}");
         assert_eq!(later(&named), Outcome::Retryable, "paired: {paired}");
         assert_eq!(later(&stop("c-stop", Some(ON_MAC))), Outcome::Retryable, "paired: {paired}");
