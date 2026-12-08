@@ -86,15 +86,14 @@ async function act(env: Env, event: SessionEvent & { turn: number }, delegation:
   const listening = await Promise.race([relay(env).listening().catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), PRESENCE_DEADLINE_MS))]);
   const away = listening === false;
   const said = away ? AWAY : phrase(event.kind === "ownerStopped" ? "stopping" : event.kind === "sessionStarted" && event.sessionKind === "delegation" ? "acknowledging" : "heard");
-  // AWAY is a thought that stays: a response would close the turn the answer is yet to come in.
-  // A stop's answer is the last word, so it is a response.
-  const stopped = event.kind === "ownerStopped";
-  const posted = await answer(env, event.sessionId, turn, `ack:${event.deliveryId}`, away && stopped ? "response" : "thought", said, away && !stopped);
+  // AWAY is a thought that stays: a response would close the turn the answer, or a stop's
+  // notice, is yet to come in.
+  const posted = await answer(env, event.sessionId, turn, `ack:${event.deliveryId}`, "thought", said, away);
   const identifier = `sc-${event.issueId.slice("shortcut:".length)}`;
   const ingested = await ingestSession(env, event, identifier, started, delegation === null ? [] : [delegation]);
   const why = whyUnanswered({ request: true, mapped: true, posted, ingested });
   if (why !== null) unanswered(event.sessionId, why, { decision: event.kind });
-  if (ingested && posted && away && !stopped) {
+  if (ingested && posted && away && event.kind !== "ownerStopped") {
     try {
       await relay(env).acknowledgedAway(event.issueId, event.sessionId, event.at);
     } catch (thrown) {
