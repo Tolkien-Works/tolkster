@@ -56,7 +56,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # The commit is stamped into the binary: a host swaps its own for the primary's by it.
       - run: cargo build --release --locked --manifest-path cli/Cargo.toml
         env:
@@ -67,7 +67,7 @@ jobs:
       # A tarball keeps the executable bit, which an artifact's zip drops.
       - name: Package
         run: tar -C cli/target/release -czf "tolkster-${{ matrix.target }}-${{ github.sha }}.tar.gz" "${{ matrix.bin }}"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: tolkster-${{ matrix.target }}-${{ github.sha }}
           path: tolkster-${{ matrix.target }}-${{ github.sha }}.tar.gz

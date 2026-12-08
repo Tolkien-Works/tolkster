@@ -27,7 +27,7 @@ jobs:
       CARGO_INCREMENTAL: 0
     steps:
       # Two commits deep, so a pull request's merge commit has its base (HEAD^1) to diff.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       # Anything it can't diff (a new branch, a force push) counts as code, so the
@@ -85,7 +85,7 @@ jobs:
           cargo test --locked --manifest-path cli/Cargo.toml --features develop
           cargo clippy --locked --manifest-path cli/Cargo.toml --all-targets --features develop -- -D warnings
         background: true
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         if: steps.changes.outputs.docs != 'true'
         with:
           node-version: 24
