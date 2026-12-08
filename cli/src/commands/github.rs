@@ -79,7 +79,7 @@ fn record_slug(record: &AppRecord) -> Result<String, Error> {
     record.slug.clone().filter(|s| plain_slug(s)).ok_or_else(|| Error::Failed("the Worker's record of the GitHub App had no slug".into()))
 }
 
-// The logins of the accounts the app is installed on.
+// The logins of the accounts in GITHUB_OWNERS the app is installed on.
 pub fn accounts(record: &AppRecord) -> Result<Vec<String>, Error> {
     record.accounts.clone().ok_or_else(|| Error::Failed("the Worker's record of the GitHub App lacks its installations: deploy the Worker from this checkout first".into()))
 }
@@ -126,7 +126,7 @@ fn install(agent: &Agent, files: &Files, slug: &str, org: Option<&str>) -> Resul
         match read {
             Ok(accounts) if installed_on(&accounts, org) => return Ok((accounts, asked)),
             _ if started.elapsed() < INSTALL_WAIT => {}
-            Ok(_) => return Err(Error::Failed(format!("the app isn't installed on {place} yet: install it at {url}, then run this again"))),
+            Ok(_) => return Err(Error::Failed(format!("the app isn't installed on {place} yet: install it at {url}, with GITHUB_OWNERS deployed, then run this again"))),
             Err(error) => return Err(error),
         }
         if !asked {
