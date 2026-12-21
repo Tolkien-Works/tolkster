@@ -478,6 +478,18 @@ fn ignored_files_are_kept_but_ignored_directories_are_build_output() {
 ?? notes.md
 "), [".dev.vars", "notes.md"]);
 
+    // An ignored `.log` file is run output; one git doesn't ignore, or has changed, is work.
+    assert!(would_lose("!! openapi-host.log
+!! openapi-host.err.log
+!! \"my run.log\"
+").is_empty());
+    assert_eq!(would_lose("!! openapi-host.log
+!! .env
+"), [".env"]);
+    assert_eq!(would_lose("?? notes.log
+ M a.log
+"), ["notes.log", "a.log"]);
+
     let mut secrets = Fake::new(ps(json!([primary(), row(Some("TW-1"), "D:/wt/tw-1")])), merged());
     secrets.status = "!! node_modules/
 !! .env
