@@ -238,8 +238,7 @@ and a new cancel, and a cancelled issue's cancel must be a day old, give or take
 of clock skew.
 
 - **Merged:** the checkout is clean and at the head the rule names. Ignored files such as
-  `.env` count as unclean, since `--force` deletes them; ignored directories and ignored
-  `.log` files don't.
+  `.env` are unclean, since `--force` deletes them; ignored directories and `.log` files don't.
 - **Landed:** origin fetched first, a clean checkout whose HEAD is on origin's default branch,
   with every commit on a remote. Only the machine decides it; another host's step also needs
   the issue completed and no PR open.
