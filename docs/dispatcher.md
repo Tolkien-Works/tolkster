@@ -237,8 +237,8 @@ and runs only that rule's guards: it reads no PR and closes no agent. Linear is 
 and a new cancel, and a cancelled issue's cancel must be a day old, give or take an hour
 of clock skew.
 
-- **Merged:** the checkout is clean and at the head the rule names. Ignored files such as
-  `.env` are unclean, since `--force` deletes them; ignored directories and `.log` files don't.
+- **Merged:** the checkout is clean and at the head the rule names. An ignored file such as
+  `.env` keeps it (`--force` deletes it); ignored directories and `.log` files don't.
 - **Landed:** origin fetched first, a clean checkout whose HEAD is on origin's default branch,
   with every commit on a remote. Only the machine decides it; another host's step also needs
   the issue completed and no PR open.
