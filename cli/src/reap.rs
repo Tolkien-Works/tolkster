@@ -26,8 +26,8 @@
 //   checkout, not the old worker resumed;
 // - its checkout is clean and at the merged PR's head, so nothing the PR didn't carry
 //   is lost. `--force` deletes ignored files too, so an ignored file such as `.env`
-//   keeps the worktree; ignored directories (`target/`, `node_modules/`) are build
-//   output and don't.
+//   keeps the worktree; ignored directories (`target/`, `node_modules/`) and ignored
+//   `.log` files are build and run output and don't.
 //
 // A landed worker's worktree, whose change its worker pushed to the default branch with no PR,
 // is removed on the machine's rule alone, when all of these hold:
@@ -108,9 +108,13 @@ const UNLISTED_POLL: Duration = if cfg!(test) { Duration::ZERO } else { Duration
 const UNLISTED_POLLS: u32 = 20;
 
 // What in `git status --porcelain --ignored` would be lost with the checkout: anything
-// but an ignored directory or one of `harness::LEFTOVERS`, which only counts when ignored.
+// but an ignored directory, an ignored `.log` file (a run's output; git quotes a path with
+// spaces, so the line can end in `.log"`) or one of `harness::LEFTOVERS`. None counts
+// when it isn't ignored.
 pub fn would_lose(status: &str) -> Vec<&str> {
-    let kept = |line: &str| !line.starts_with("!! ") || !(line.ends_with('/') || crate::harness::LEFTOVERS.contains(&&line[3..]));
+    let kept = |line: &str| {
+        !line.starts_with("!! ") || !(line.ends_with('/') || line.trim_end_matches('"').ends_with(".log") || crate::harness::LEFTOVERS.contains(&&line[3..]))
+    };
     status.lines().filter(|line| !line.trim().is_empty() && kept(line)).map(|line| line.get(3..).unwrap_or(line)).collect()
 }
 
